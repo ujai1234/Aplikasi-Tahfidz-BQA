@@ -220,7 +220,7 @@ export function DashboardClient() {
       return q;
     }, [mode, filterDate, filterMonth, filterYear, isSupervisor, filterHalqah]);
 
-    const { data, isLoading, isError, isFetching } = useQuery({
+    const { data, isLoading, isError, isFetching, refetch } = useQuery({
       queryKey: ["dashboard", dashboardQuery],
       queryFn: () => api.dashboard(dashboardQuery),
     });
@@ -236,7 +236,16 @@ export function DashboardClient() {
       setFilterYear(defaultYear);
     };
 
-    if(isLoading || !data) {
+    if (isError && !data) {
+      return (
+        <div role="alert" className="grid min-h-[50vh] place-content-center gap-3 text-center">
+          <p>Dashboard gagal dimuat.</p>
+          <Button onClick={() => void refetch()}>Coba lagi</Button>
+        </div>
+      );
+    }
+
+    if (isLoading || !data) {
       return (
         <div className="grid min-h-[50vh] place-items-center">
           <p className="animate-pulse text-sm font-semibold text-muted-foreground">
@@ -246,7 +255,7 @@ export function DashboardClient() {
       );
 }
 
-if (isError) return null;
+
 
 const {
   stats,

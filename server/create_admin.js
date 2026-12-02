@@ -1,9 +1,13 @@
 const Database = require("better-sqlite3");
 const crypto = require("crypto");
-const bcrypt = require("bcrypt");
+const bcrypt = require("bcryptjs");
 
 const db = new Database("../../HRIS-BQA/sqlite.db");
-const pass = bcrypt.hashSync("123456", 10);
+const password = process.env.ADMIN_PASSWORD;
+if (!password || password.length < 12) {
+  throw new Error("ADMIN_PASSWORD wajib diisi dengan minimal 12 karakter");
+}
+const pass = bcrypt.hashSync(password, 10);
 const now = Date.now().toString();
 
 db.prepare(`
@@ -21,4 +25,4 @@ db.prepare(`
   now
 );
 
-console.log("Admin user created: admin@tahfidz.com / 123456");
+console.log("Admin user created: admin@tahfidz.com");

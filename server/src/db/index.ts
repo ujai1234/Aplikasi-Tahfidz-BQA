@@ -167,45 +167,58 @@ try {
     sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as Array<{ name: string }>
   ).map((t) => t.name);
 
-  // Case 1: Active DB itself has legacy tables (e.g. data/bqa.db)
-  if (existingTables.includes("master_santri")) {
-    const studentCount = (sqlite.prepare("SELECT count(*) as c FROM students").get() as any)?.c ?? 0;
-    const masterCount = (sqlite.prepare("SELECT count(*) as c FROM master_santri").get() as any)?.c ?? 0;
-    if (studentCount === 0 && masterCount > 0) {
-      sqlite.exec(`
-        INSERT OR IGNORE INTO students (id, nis, name, class_name, class_pesantren, halqah, tingkatan, jalur, gender, status, created_at)
-        SELECT CAST(id AS TEXT), nis, nama, coalesce(halqah, '-'), halqah, halqah, coalesce(tingkatan, 1), coalesce(jalur, 'Reguler'),
-               case when jenis_kelamin in ('Perempuan', 'P') then 'P' else 'L' end,
-               case when status_aktif = 1 or status_aktif = 'AKTIF' then 'AKTIF' else 'NONAKTIF' end,
-               strftime('%s', 'now')
-        FROM master_santri;
-      `);
-    }
-  }
+  sqlite.exec("CREATE TABLE IF NOT EXISTS tahfidz_migrations (name TEXT PRIMARY KEY)");
+  const migrated = sqlite.prepare("SELECT 1 FROM tahfidz_migrations WHERE name = ?");
+  const markMigrated = sqlite.prepare("INSERT INTO tahfidz_migrations (name) VALUES (?)");
 
-  if (existingTables.includes("data_santri")) {
-    const evalCount = (sqlite.prepare("SELECT count(*) as c FROM tahfidz_evaluations").get() as any)?.c ?? 0;
-    const dataSantriCount = (sqlite.prepare("SELECT count(*) as c FROM data_santri").get() as any)?.c ?? 0;
-    if (evalCount === 0 && dataSantriCount > 0) {
-      sqlite.exec(`
-        INSERT OR IGNORE INTO tahfidz_evaluations (id, date, session, student_id, status, notes, teacher_name, juz_completed, created_at)
-        SELECT CAST(id AS TEXT), tanggal, sesi, CAST(santri_id AS TEXT), status_capaian, penyebab, coalesce(created_by, 'Ustadz'), coalesce(juz_completed, 0), strftime('%s', 'now')
-        FROM data_santri;
-      `);
+  const migrateLocalLegacy = sqlite.transaction(() => {
+    if (migrated.get("local-legacy-v2")) return;
+    // Case 1: Active DB itself has legacy tables (e.g. data/bqa.db)
+    if (existingTables.includes("master_santri")) {
+      const masterCount = (sqlite.prepare("SELECT count(*) as c FROM master_santri").get() as any)?.c ?? 0;
+      if (masterCount > 0) {
+        sqlite.exec(`
+          INSERT OR IGNORE INTO students (id, nis, name, class_name, class_pesantren, halqah, tingkatan, jalur, gender, status, created_at)
+          SELECT CAST(id AS TEXT), nis, nama, coalesce(halqah, '-'), halqah, halqah, coalesce(tingkatan, 1), coalesce(jalur, 'Reguler'),
+                 case when jenis_kelamin in ('Perempuan', 'P') then 'P' else 'L' end,
+                 case when status_aktif = 1 or status_aktif = 'AKTIF' then 'AKTIF' else 'NONAKTIF' end,
+                 strftime('%s', 'now')
+          FROM master_santri;
+        `);
+      }
     }
-  }
 
-  if (existingTables.includes("data_tasmi")) {
-    const tasmiCount = (sqlite.prepare("SELECT count(*) as c FROM tahfidz_tasmi").get() as any)?.c ?? 0;
-    const dataTasmiCount = (sqlite.prepare("SELECT count(*) as c FROM data_tasmi").get() as any)?.c ?? 0;
-    if (tasmiCount === 0 && dataTasmiCount > 0) {
-      sqlite.exec(`
-        INSERT OR IGNORE INTO tahfidz_tasmi (id, date, student_id, type, score, predicate, passed, examiner_name, created_at)
-        SELECT CAST(id AS TEXT), tanggal, CAST(santri_id AS TEXT), jenis_tasmi, nilai, predikat, case when status_kelulusan in (1, 'Lulus') then 1 else 0 end, penguji, strftime('%s', 'now')
-        FROM data_tasmi;
-      `);
+    if (existingTables.includes("data_santri")) {
+      const dataSantriCount = (sqlite.prepare("SELECT count(*) as c FROM data_santri").get() as any)?.c ?? 0;
+      if (dataSantriCount > 0 && existingTables.includes("master_santri")) {
+        sqlite.exec(`
+          INSERT OR IGNORE INTO tahfidz_evaluations (id, date, session, student_id, status, notes, teacher_name, juz_completed, created_at)
+          SELECT CAST(data_santri.id AS TEXT), data_santri.tanggal, data_santri.sesi, students.id, data_santri.status_capaian, data_santri.penyebab, coalesce(data_santri.created_by, 'Ustadz'), coalesce(data_santri.juz_completed, 0), strftime('%s', 'now')
+          FROM data_santri
+           JOIN master_santri ON master_santri.id = data_santri.santri_id
+           JOIN students ON students.nis = master_santri.nis
+           WHERE NOT EXISTS (SELECT 1 FROM tahfidz_evaluations e
+             WHERE e.student_id = students.id AND e.date = data_santri.tanggal AND e.session = data_santri.sesi);
+        `);
+      }
     }
-  }
+
+    if (existingTables.includes("data_tasmi")) {
+      const dataTasmiCount = (sqlite.prepare("SELECT count(*) as c FROM data_tasmi").get() as any)?.c ?? 0;
+      if (dataTasmiCount > 0 && existingTables.includes("master_santri")) {
+        sqlite.exec(`
+          INSERT OR IGNORE INTO tahfidz_tasmi (id, date, student_id, type, score, predicate, passed, examiner_name, created_at)
+          SELECT CAST(data_tasmi.id AS TEXT), tanggal, students.id, jenis_tasmi, nilai, predikat, case when status_kelulusan in (1, 'Lulus') then 1 else 0 end, penguji, strftime('%s', 'now')
+          FROM data_tasmi
+           JOIN master_santri ON master_santri.id = data_tasmi.santri_id
+           JOIN students ON students.nis = master_santri.nis;
+        `);
+      }
+    }
+
+    markMigrated.run("local-legacy-v2");
+  });
+  if (existingTables.includes("master_santri")) migrateLocalLegacy();
 
   // Case 2: Active DB is unified HRIS-BQA, but standalone data/bqa.db exists with evaluation history
   const candidateBqaPaths = [
@@ -215,50 +228,62 @@ try {
   ];
   const bqaDbPath = candidateBqaPaths.find((p) => fs.existsSync(p));
 
-  if (bqaDbPath && !existingTables.includes("data_santri")) {
+  if (bqaDbPath && !existingTables.includes("data_santri") && !migrated.get("external-legacy-v2")) {
+    const bqaDb = new Database(bqaDbPath, { readonly: true });
     try {
-      const bqaDb = new Database(bqaDbPath, { readonly: true });
       const bqaTables = (bqaDb.prepare("SELECT name FROM sqlite_master WHERE type='table'").all() as any[]).map(
         (t) => t.name
       );
 
-      if (bqaTables.includes("data_santri")) {
-        const legacyEvaluasi = bqaDb.prepare("SELECT * FROM data_santri").all() as any[];
+      if (bqaTables.includes("data_santri") && bqaTables.includes("master_santri")) {
+        const legacyEvaluasi = bqaDb.prepare(`
+          SELECT evaluation.*, student.nis AS legacy_nis
+          FROM data_santri evaluation
+          LEFT JOIN master_santri student ON student.id = evaluation.santri_id
+        `).all() as any[];
         const checkEvalStmt = sqlite.prepare(
           "SELECT id FROM tahfidz_evaluations WHERE student_id = ? AND date = ? AND session = ?"
         );
         const insertEvalStmt = sqlite.prepare(
           "INSERT OR IGNORE INTO tahfidz_evaluations (id, date, session, student_id, status, notes, teacher_name, juz_completed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
         );
-        const findStudentStmt = sqlite.prepare("SELECT id FROM students WHERE name = ? OR nis = ?");
+        const findStudentStmt = sqlite.prepare("SELECT id FROM students WHERE nis = ?");
 
-        for (const row of legacyEvaluasi) {
-          const student = findStudentStmt.get(row.nama_santri, String(row.santri_id)) as any;
-          if (!student) continue;
+        let skipped = 0;
+        const migrateExternalLegacy = sqlite.transaction(() => {
+          for (const row of legacyEvaluasi) {
+            const student = findStudentStmt.get(row.legacy_nis ?? null) as any;
+            if (!student) {
+              skipped++;
+              continue;
+            }
 
-          const exists = checkEvalStmt.get(student.id, row.tanggal, row.sesi);
-          if (!exists) {
-            const evalId = `BQA-EVAL-${row.id}`;
-            const createdAtSec =
-              Math.floor(new Date(row.created_at || row.tanggal).getTime() / 1000) ||
-              Math.floor(Date.now() / 1000);
-            insertEvalStmt.run(
-              evalId,
-              row.tanggal,
-              row.sesi,
-              student.id,
-              row.status_capaian,
-              row.penyebab || row.catatan || "",
-              row.created_by || "Ustadz",
-              row.juz_completed || 0,
-              createdAtSec
-            );
+            const exists = checkEvalStmt.get(student.id, row.tanggal, row.sesi);
+            if (!exists) {
+              const evalId = `BQA-EVAL-${row.id}`;
+              const createdAtSec =
+                Math.floor(new Date(row.created_at || row.tanggal).getTime() / 1000) ||
+                Math.floor(Date.now() / 1000);
+              insertEvalStmt.run(
+                evalId,
+                row.tanggal,
+                row.sesi,
+                student.id,
+                row.status_capaian,
+                row.penyebab || row.catatan || "",
+                row.created_by || "Ustadz",
+                row.juz_completed || 0,
+                createdAtSec
+              );
+            }
           }
-        }
+          markMigrated.run("external-legacy-v2");
+        });
+        migrateExternalLegacy();
+        if (skipped) console.warn(`${skipped} evaluasi lama tidak memiliki kecocokan NIS`);
       }
+    } finally {
       bqaDb.close();
-    } catch (bqaBridgeErr) {
-      console.warn("bqa.db legacy bridge warning:", bqaBridgeErr);
     }
   }
 } catch (syncErr) {

@@ -2,6 +2,7 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { db } from "../db/index.js";
 import * as schema from "../db/schema.js";
+import { env } from "../env.js";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 
@@ -24,12 +25,12 @@ export function verifyPassword(password: string, hash: string): boolean {
 }
 
 export function signToken(user: Omit<JwtUser, "iat" | "exp">): string {
-  return jwt.sign(user, process.env.JWT_SECRET || "default_secret", { expiresIn: "5m" });
+  return jwt.sign(user, env.JWT_SECRET, { expiresIn: "5m" });
 }
 
 export function verifyToken(token: string): JwtUser | null {
   try {
-    return jwt.verify(token, process.env.JWT_SECRET || "default_secret") as JwtUser;
+    return jwt.verify(token, env.JWT_SECRET) as JwtUser;
   } catch (err) {
     return null;
   }
@@ -56,7 +57,7 @@ export const auth = betterAuth({
             ...schema
         }
     }),
-    secret: process.env.BETTER_AUTH_SECRET || process.env.JWT_SECRET || "default_bqa_secret_key_123_change_me_in_production",
+    secret: env.BETTER_AUTH_SECRET,
     emailAndPassword: {
         enabled: true,
     },

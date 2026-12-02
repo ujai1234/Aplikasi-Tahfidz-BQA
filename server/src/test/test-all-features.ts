@@ -3,6 +3,9 @@ import { db } from "../db";
 import { users, masterSantri, dataSantri, absensiUstadz, dataTasmi, settings, auditLogs } from "../db/schema";
 import http from "http";
 
+const adminPassword = process.env.TEST_ADMIN_PASSWORD;
+const ustadzPassword = process.env.TEST_USTADZ_PASSWORD;
+
 let server: http.Server;
 let baseUrl: string;
 
@@ -38,6 +41,9 @@ async function runAllTests() {
   console.log("🚀 STARTING E2E INTEGRATION TEST SUITE — BQA TAHFIDZ API");
   console.log("==========================================================");
 
+  if (!adminPassword || !ustadzPassword) {
+    throw new Error("TEST_ADMIN_PASSWORD dan TEST_USTADZ_PASSWORD wajib diisi");
+  }
   const app = createApp();
   await new Promise<void>((resolve) => {
     server = app.listen(0, () => {
@@ -65,7 +71,7 @@ async function runAllTests() {
     // Admin Login
     const adminLogin = await request("/api/auth/login", {
       method: "POST",
-      body: JSON.stringify({ usernameOrEmail: "zeikun98@gmail.com", password: "123456" }),
+      body: JSON.stringify({ usernameOrEmail: "zeikun98@gmail.com", password: adminPassword }),
     });
     assert(adminLogin.status === 200 && !!adminLogin.data.token, "Admin login berhasil dengan JWT token");
     const adminToken = adminLogin.data.token;
@@ -74,7 +80,7 @@ async function runAllTests() {
     // Ustadz 1 Login
     const ustadzLogin = await request("/api/auth/login", {
       method: "POST",
-      body: JSON.stringify({ usernameOrEmail: "hudzaifahnasrullah98@gmail.com", password: "123456" }),
+      body: JSON.stringify({ usernameOrEmail: "hudzaifahnasrullah98@gmail.com", password: ustadzPassword }),
     });
     assert(ustadzLogin.status === 200 && ustadzLogin.data.user.role === "Ustadz", "Ustadz login berhasil & role terverifikasi");
     const ustadzToken = ustadzLogin.data.token;

@@ -1,8 +1,13 @@
 const http = require('http');
 
+const { TEST_LOGIN_USERNAME, TEST_LOGIN_PASSWORD } = process.env;
+if (!TEST_LOGIN_USERNAME || !TEST_LOGIN_PASSWORD) {
+  throw new Error("TEST_LOGIN_USERNAME dan TEST_LOGIN_PASSWORD wajib diisi");
+}
+
 const data = JSON.stringify({
-  usernameOrEmail: 'zeikun98@gmail.com',
-  password: '123456'
+  usernameOrEmail: TEST_LOGIN_USERNAME,
+  password: TEST_LOGIN_PASSWORD
 });
 
 const options = {
@@ -18,9 +23,8 @@ const options = {
 
 const req = http.request(options, res => {
   console.log(`statusCode: ${res.statusCode}`);
-  res.on('data', d => {
-    process.stdout.write(d);
-  });
+  if (res.statusCode !== 200) process.exitCode = 1;
+  res.resume();
 });
 
 req.on('error', error => {

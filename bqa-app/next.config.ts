@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
     return [
       {
         source: "/api/:path*",
-        destination: "http://127.0.0.1:4000/api/:path*", // Proxy to Express backend
+        destination: `${process.env.API_PROXY_ORIGIN ?? "http://127.0.0.1:4000"}/api/:path*`,
       },
     ];
   },

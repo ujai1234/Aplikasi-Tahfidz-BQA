@@ -229,10 +229,12 @@ santriRouter.delete("/:id", requireWrite, ...requireAdmin, (req, res) => {
   const id = req.params.id;
   const santri = findSantriOr404(id);
 
-  db.delete(dataSantri).where(eq(dataSantri.santriId, id)).run();
-  db.delete(dataTasmi).where(eq(dataTasmi.santriId, id)).run();
-  db.delete(masterSantri).where(eq(masterSantri.id, id)).run();
+  db.transaction((tx) => {
+    tx.delete(dataSantri).where(eq(dataSantri.santriId, id)).run();
+    tx.delete(dataTasmi).where(eq(dataTasmi.santriId, id)).run();
+    tx.delete(masterSantri).where(eq(masterSantri.id, id)).run();
 
-  writeAudit(req.user!, "santri.delete", `Menghapus santri ${santri.nama} (NIS ${santri.nis})`);
+    writeAudit(req.user!, "santri.delete", `Menghapus santri ${santri.nama} (NIS ${santri.nis})`);
+  });
   res.json({ ok: true });
 });

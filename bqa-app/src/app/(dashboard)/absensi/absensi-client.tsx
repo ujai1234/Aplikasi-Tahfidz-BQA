@@ -27,7 +27,8 @@ import {
   FilterSearch,
 } from "@/components/ui/filter-bar";
 import { FilterSelect } from "@/components/ui/filter-select";
-import { ExportButton } from "@/components/ui/export-button";
+import { Button } from "@/components/ui/button";
+import { Download } from "lucide-react";
 import { OverrideForm, PresensiCard } from "./absensi-actions";
 import { useAuth } from "@/components/providers/auth-provider";
 import { api } from "@/lib/api";
@@ -40,7 +41,7 @@ export function AbsensiClient() {
   const [sesi, setSesi] = useState("");
   const [status, setStatus] = useState("");
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["absensi", "list", { tanggal, sesi, status }],
     queryFn: () =>
       api.absensi.list({
@@ -51,6 +52,27 @@ export function AbsensiClient() {
   });
 
   const rows = data?.data ?? [];
+
+  function downloadAttendance() {
+    const records = [
+      ["Tanggal", "Jam", "Nama", "Halqah", "Sesi", "Status", "Jarak (m)", "Validasi", "Keterangan"],
+      ...rows.map((row) => [
+        row.tanggal, row.jam, row.nama, row.halqah, row.sesi, row.status,
+        row.jarakMeter, row.lokasiValidasi ? "Valid" : "", row.keterangan,
+      ]),
+    ];
+    const csv = records.map((record) => record.map((value) => {
+      const text = String(value ?? "");
+      const safe = /^[\s]*[=+\-@]/.test(text) ? "'" + text : text;
+      return '"' + safe.replaceAll('"', '""') + '"';
+    }).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "riwayat-presensi.csv";
+    anchor.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
 
   return (
     <>
@@ -87,10 +109,10 @@ export function AbsensiClient() {
               : "Riwayat presensi pribadi Anda"}
           </CardDescription>
           <CardAction>
-            <ExportButton
-              label="Export"
-              message="Riwayat presensi berhasil diekspor"
-            />
+            <Button type="button" variant="outline" onClick={downloadAttendance} disabled={!rows.length || isError}>
+              <Download className="size-4" />
+              Ekspor CSV
+            </Button>
           </CardAction>
         </CardHeader>
         <FilterBar>
@@ -128,6 +150,13 @@ export function AbsensiClient() {
               <TableRow>
                 <TableCell colSpan={8} className="py-8 text-center text-muted-foreground">
                   Memuat…
+                </TableCell>
+              </TableRow>
+            ) : isError ? (
+              <TableRow>
+                <TableCell colSpan={8} className="py-8 text-center">
+                  <p role="alert">Riwayat presensi gagal dimuat.</p>
+                  <Button variant="outline" onClick={() => void refetch()}>Coba lagi</Button>
                 </TableCell>
               </TableRow>
             ) : rows.length === 0 ? (

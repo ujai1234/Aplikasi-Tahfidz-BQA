@@ -54,21 +54,24 @@ backupRouter.post(
   ...requireAdmin,
   validateBody(resetSchema),
   (req, res) => {
-    const counts = {
-      evaluasi: db.select().from(dataSantri).all().length,
-      tasmi: db.select().from(dataTasmi).all().length,
-      presensi: db.select().from(absensiUstadz).all().length,
-    };
+    const counts = db.transaction((tx) => {
+      const counts = {
+        evaluasi: tx.select().from(dataSantri).all().length,
+        tasmi: tx.select().from(dataTasmi).all().length,
+        presensi: tx.select().from(absensiUstadz).all().length,
+      };
 
-    db.delete(dataSantri).run();
-    db.delete(dataTasmi).run();
-    db.delete(absensiUstadz).run();
+      tx.delete(dataSantri).run();
+      tx.delete(dataTasmi).run();
+      tx.delete(absensiUstadz).run();
 
-    writeAudit(
-      req.user!,
-      "reset",
-      `Reset data: ${counts.evaluasi} evaluasi, ${counts.tasmi} tasmi, ${counts.presensi} presensi`
-    );
+      writeAudit(
+        req.user!,
+        "reset",
+        `Reset data: ${counts.evaluasi} evaluasi, ${counts.tasmi} tasmi, ${counts.presensi} presensi`
+      );
+      return counts;
+    });
     res.json({ ok: true, dihapus: counts });
   }
 );

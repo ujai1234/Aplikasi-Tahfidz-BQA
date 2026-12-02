@@ -2,7 +2,11 @@ import { db } from "./src/db";
 import { users } from "./src/db/schema";
 import { hashPassword } from "./src/lib/auth";
 
-const pass = hashPassword("123456");
+const password = process.env.ADMIN_PASSWORD;
+if (!password || password.length < 12) {
+  throw new Error("ADMIN_PASSWORD wajib diisi dengan minimal 12 karakter");
+}
+const pass = hashPassword(password);
 const now = Date.now().toString();
 
 db.insert(users).values({
@@ -17,4 +21,4 @@ db.insert(users).values({
   updatedAt: now,
 }).run();
 
-console.log("Admin user created: zeikun98@gmail.com / 123456");
+console.log("Admin user created: zeikun98@gmail.com");
