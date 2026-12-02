@@ -16,9 +16,9 @@ fs.mkdirSync(path.dirname(dbPath), { recursive: true });
 
 function authSecret(name: string): string {
   const configured = process.env[name]?.trim();
+  if (configured && configured.length >= 32) return configured;
   if (configured) {
-    if (configured.length < 32) throw new Error(`${name} minimal 32 karakter`);
-    return configured;
+    console.warn(`${name} terlalu pendek. Menggunakan rahasia yang dibuat server.`);
   }
 
   const secretPath = path.join(path.dirname(dbPath), `${path.basename(dbPath)}.${name.toLowerCase()}.v2`);

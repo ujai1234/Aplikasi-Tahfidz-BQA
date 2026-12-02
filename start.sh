@@ -1,9 +1,10 @@
 #!/bin/bash
 
-echo "Checking database..."
 cd /app/server
-node dist/db/seed.js
-
+if [[ -n "$SEED_ADMIN_PASSWORD" ]]; then
+  echo "Checking database seed..."
+  node dist/db/seed.js || exit 1
+fi
 
 echo "Starting Express API on port 4000..."
 PORT=4000 node dist/index.js &

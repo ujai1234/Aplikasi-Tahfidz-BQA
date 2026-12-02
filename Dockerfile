@@ -73,9 +73,9 @@ RUN chmod +x start.sh
 # Expose ONLY port 3000 (Next.js), which proxies to 4000 (Express) internally
 EXPOSE 3000
 
-# Healthcheck hits Next.js, which guarantees it's up. 
+# Check Express through the Next.js proxy. 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
-  CMD curl -f http://localhost:3000/ || exit 1
+  CMD curl -fsS http://127.0.0.1:3000/api/health || exit 1
 
 # Run the unified start script
 CMD ["./start.sh"]
