@@ -1,4 +1,5 @@
 import { eq } from "drizzle-orm";
+import { PILOT_FROM, pilotSession } from "./presensi-pilot";
 import { db } from "../db";
 import { settings } from "../db/schema";
 import { wibParts, isWithinWindow, haversineMeter } from "./wib";
@@ -49,6 +50,8 @@ export function resolvePresensiSession(now = wibParts()): {
   reason: string | null;
 } {
   const s = getSettings();
+
+  if (now.date >= PILOT_FROM) return pilotSession(now.day, now.time, s);
 
   if (now.day === 0 || now.day === 6) {
     return { open: false, sesi: null, reason: "Sabtu & Minggu libur — presensi tidak dibuka" };

@@ -1,4 +1,4 @@
-// @ts-nocheck
+import { attendanceHonor, hasHalqah, LEGACY_RATE, PILOT_FROM, PILOT_RATE } from "../lib/presensi-pilot";
 import { Router } from "express";
 import { db } from "../db";
 import { absensiUstadz, users } from "../db/schema";
@@ -69,6 +69,7 @@ payrollRouter.get("/", async (req, res) => {
         totalSubuhSakit: number;
         totalMaghribSakit: number;
         presentDates: Set<string>;
+        totalHonor: number;
       }
     >();
 
@@ -87,10 +88,14 @@ payrollRouter.get("/", async (req, res) => {
           totalSubuhSakit: 0,
           totalMaghribSakit: 0,
           presentDates: new Set(),
+          totalHonor: 0,
         });
       }
 
       const entry = aggregated.get(key)!;
+      // Presensi pilot telah memverifikasi peran, status aktif, dan halqah saat
+      // disimpan. Gunakan halqah dari presensi, bukan profil yang bisa berubah.
+      entry.totalHonor += attendanceHonor(r.tanggal, r.sesi, r.status, hasHalqah(r.halqah));
 
       if (r.sesi === "Subuh") {
         if (r.status === "Hadir") { entry.totalSubuhHadir++; entry.presentDates.add(r.tanggal); }
@@ -103,8 +108,9 @@ payrollRouter.get("/", async (req, res) => {
       }
     }
 
-    // Rate per sesi (JP) — Rp 40.000 sesuai standar HRIS
-    const RATE_PER_JP = 40_000;
+    // ratePerJP adalah tarif standar periode. totalHonor dijumlah dari tiap
+    // presensi karena periode Desember memuat aturan lama dan aturan pilot.
+    const RATE_PER_JP = endDate > PILOT_FROM ? PILOT_RATE : LEGACY_RATE;
 
     const periodLabel = new Date(`${tahun}-${String(bulan).padStart(2, "0")}-15`).toLocaleDateString("id-ID", {
       month: "long",
@@ -113,7 +119,7 @@ payrollRouter.get("/", async (req, res) => {
 
     const items = Array.from(aggregated.values()).map((entry) => {
       const totalJP = entry.totalSubuhHadir + entry.totalMaghribHadir;
-      const totalHonor = totalJP * RATE_PER_JP;
+      const totalHonor = entry.totalHonor;
       return {
         teacherName: entry.nama,
         teacherUsername: entry.username,

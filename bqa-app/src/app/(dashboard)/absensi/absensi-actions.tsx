@@ -395,7 +395,7 @@ export function PresensiCard() {
           </>
         )}
         <p className="text-center text-xs text-muted-foreground">
-          Satu presensi per sesi per hari · Senin–Jumat · Jumat: sesi khusus
+          Satu presensi per sesi. Mulai 7 Desember WIB: Senin–Rabu Subuh dan Maghrib, Kamis Subuh, Sabtu Subuh dan Ahad Maghrib (murojaah). Jumat khusus setoran.
           04:30–21:00
         </p>
       </CardContent>

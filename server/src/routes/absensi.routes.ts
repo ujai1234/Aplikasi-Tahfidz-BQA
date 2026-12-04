@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { PILOT_FROM, hasHalqah, pilotDuty } from "../lib/presensi-pilot";
 import { Router } from "express";
 import { and, desc, eq } from "drizzle-orm";
 import { z } from "zod";
@@ -42,6 +43,19 @@ const overrideSchema = z.object({
   status: z.enum(["Hadir", "Izin", "Sakit"]),
   keterangan: z.string().nullish(),
 });
+
+function policyTeacher(date: string, target: typeof users.$inferSelect | undefined) {
+  if (date >= PILOT_FROM &&
+      (!target || target.status !== "Aktif" || !["Ustadz", "Ustadzah"].includes(target.role) || !hasHalqah(target.halqah))) {
+    throw new HttpError(403, "Presensi pilot khusus akun Ustadz/Ustadzah aktif yang memiliki halqah.");
+  }
+  return target;
+}
+
+function attendanceUser(now: ReturnType<typeof wibParts>, sessionUser: NonNullable<import("express").Request["user"]>) {
+  if (now.date < PILOT_FROM) return sessionUser;
+  return policyTeacher(now.date, db.select().from(users).where(eq(users.id, sessionUser.id)).get())!;
+}
 
 function cekDuplikasi(tanggal: string, username: string, sesi: "Subuh" | "Maghrib") {
   const existing = db
@@ -143,7 +157,8 @@ absensiRouter.post("/presensi", requireWrite, validateBody(presensiSchema), (req
     throw new HttpError(403, sesi.reason ?? "Sesi presensi sedang ditutup");
   }
 
-  cekDuplikasi(now.date, req.user!.username, sesi.sesi);
+  const target = attendanceUser(now, req.user!);
+  cekDuplikasi(now.date, target.username, sesi.sesi);
 
   const lokasi = jarakDariPesantren(latitude, longitude, accuracy);
   if (!lokasi.dalamRadius) {
@@ -159,10 +174,10 @@ absensiRouter.post("/presensi", requireWrite, validateBody(presensiSchema), (req
     .values({
       tanggal: now.date,
       jam: now.time,
-      username: req.user!.username,
-      nama: req.user!.nama,
+      username: target.username,
+      nama: target.nama,
       sesi: sesi.sesi,
-      halqah: req.user!.halqah,
+      halqah: target.halqah,
       status: "Hadir",
       jarakMeter: lokasi.jarakMeter,
       lokasiValidasi: true,
@@ -193,17 +208,18 @@ absensiRouter.post("/izin", requireWrite, validateBody(izinSchema), (req, res) =
   if (!sesi.open || !sesi.sesi) {
     throw new HttpError(403, sesi.reason ?? "Sesi presensi sedang ditutup");
   }
-  cekDuplikasi(now.date, req.user!.username, sesi.sesi);
+  const target = attendanceUser(now, req.user!);
+  cekDuplikasi(now.date, target.username, sesi.sesi);
 
   const inserted = db
     .insert(absensiUstadz)
     .values({
       tanggal: now.date,
       jam: now.time,
-      username: req.user!.username,
-      nama: req.user!.nama,
+      username: target.username,
+      nama: target.nama,
       sesi: sesi.sesi,
-      halqah: req.user!.halqah,
+      halqah: target.halqah,
       status,
       jarakMeter: null,
       lokasiValidasi: false,
@@ -233,6 +249,11 @@ absensiRouter.post(
     const target = db.select().from(users).where(eq(users.username, username)).get();
     if (!target) throw new HttpError(404, `User "${username}" tidak ditemukan`);
 
+    if (now.date >= PILOT_FROM && !pilotDuty(now.day, sesi)) {
+      throw new HttpError(403, "Sesi ini tidak dijadwalkan untuk presensi pada hari ini.");
+    }
+
+    policyTeacher(now.date, target);
     cekDuplikasi(now.date, username, sesi);
 
     const inserted = db

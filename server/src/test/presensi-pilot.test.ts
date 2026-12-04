@@ -1,0 +1,97 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { attendanceHonor, pilotSession } from "../lib/presensi-pilot";
+
+test("jadwal pilot memakai jam yang dikonfigurasi dan hanya membuka slot yang sah", () => {
+  const settings = {
+    presensi_subuh_mulai: "04:30",
+    presensi_subuh_selesai: "06:00",
+    presensi_maghrib_mulai: "18:00",
+    presensi_maghrib_selesai: "20:00",
+  };
+  assert.deepEqual(Array.from({ length: 7 }, (_, day) =>
+    ["04:30", "18:00"].map((time) => pilotSession(day, time, settings).sesi)), [
+    [null, "Maghrib"], ["Subuh", "Maghrib"], ["Subuh", "Maghrib"],
+    ["Subuh", "Maghrib"], ["Subuh", null], [null, null], ["Subuh", null],
+  ]);
+  assert.equal(pilotSession(1, "04:29", settings).open, false);
+  assert.equal(pilotSession(0, "20:01", settings).open, false);
+});
+
+test("honor dihitung per kehadiran dibayar, bukan per jumlah presensi", () => {
+  assert.equal(attendanceHonor("2026-12-06", "Maghrib", "Hadir", false), 40_000);
+  assert.equal(attendanceHonor("2026-12-07", "Subuh", "Hadir", true), 20_000);
+  assert.equal(attendanceHonor("2026-12-07", "Maghrib", "Hadir", true), 20_000);
+  assert.equal(attendanceHonor("2026-12-07", "Subuh", "Hadir", false), 0);
+  assert.equal(attendanceHonor("2026-12-07", "Subuh", "Izin", true), 0);
+  assert.equal(attendanceHonor("2026-12-07", "Subuh", "Sakit", true), 0);
+  for (const [date, slot] of [["2026-12-10", "Maghrib"], ["2026-12-11", "Subuh"],
+    ["2026-12-12", "Subuh"], ["2026-12-13", "Maghrib"]]) {
+    assert.equal(attendanceHonor(date, slot, "Hadir", true), 0);
+  }
+});
+
+test("rekap API HRIS tetap kompatibel dan mempertahankan honor sebelum pilot", async (t) => {
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const path = await import("node:path");
+  const dir = mkdtempSync(path.join(tmpdir(), "tahfidz-minimal-"));
+  process.env.DB_PATH = path.join(dir, "test.db");
+  const { createApp } = await import("../app");
+  const { db, sqlite } = await import("../db");
+  const { absensiUstadz, users } = await import("../db/schema");
+  const { signToken } = await import("../lib/auth");
+  const { setSetting } = await import("../lib/settings");
+  t.after(() => { sqlite.close(); rmSync(dir, { force: true, recursive: true }); });
+  const fixtures = [
+    ["2026-12-03", "Subuh", "Hadir", "Halqah Fiktif"],
+    ["2026-12-07", "Subuh", "Hadir", "Halqah Fiktif"],
+    ["2026-12-07", "Maghrib", "Hadir", "Halqah Fiktif"],
+    ["2026-12-08", "Subuh", "Hadir", null],
+    ["2026-12-09", "Subuh", "Izin", "Halqah Fiktif"],
+    ["2026-12-11", "Subuh", "Hadir", "Halqah Fiktif"],
+    ["2026-12-12", "Subuh", "Hadir", "Halqah Fiktif"],
+    ["2026-12-13", "Maghrib", "Hadir", "Halqah Fiktif"],
+  ] as const;
+  db.insert(absensiUstadz).values(fixtures.map(([tanggal, sesi, status, halqah]) => ({
+    tanggal, sesi, status, halqah, jam: "04:30", username: "pengawas-fiktif",
+    nama: "Pengawas Fiktif", createdBy: "fixture", createdAt: tanggal + " 04:30:00",
+  }))).run();
+  const server = createApp().listen(0, "127.0.0.1");
+  await new Promise<void>((resolve, reject) => server.once("listening", resolve).once("error", reject));
+  t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+  const address = server.address() as import("node:net").AddressInfo;
+  const res = await fetch(`http://127.0.0.1:${address.port}/api/payroll?bulan=12&tahun=2026`);
+  assert.equal(res.status, 200);
+  const result = await res.json() as any;
+  assert.equal(result.apiStatus, "connected");
+  assert.equal(result.items[0].teacherUsername, "pengawas-fiktif");
+  assert.equal(result.items[0].ratePerJP, 20_000);
+  assert.equal(result.items[0].totalJP, 7);
+  assert.equal(result.totalHonor, 80_000);
+  assert.equal(result.items[0].totalHonor, result.totalHonor);
+
+  db.insert(users).values([
+    { id: 101, username: "ustadz-baru", nama: "Ustadz Fiktif", role: "Ustadz", halqah: "Halqah Fiktif", status: "Aktif", passwordHash: "unused", createdAt: "", updatedAt: "" },
+    { id: 102, username: "admin-uji", nama: "Admin Fiktif", role: "Admin", halqah: null, status: "Aktif", passwordHash: "unused", createdAt: "", updatedAt: "" },
+  ]).run();
+  setSetting("gps_latitude", "0");
+  setSetting("gps_longitude", "0");
+  const token = (id: number, role: "Admin" | "Ustadz") =>
+    signToken({ id, username: "uji", nama: "Fiktif", role, halqah: null });
+  t.mock.method(Date, "now", () => Date.parse("2026-12-11T22:00:00Z")); // Sabtu 05.00 WIB
+  const post = (route: string, auth: string, body: object) =>
+    fetch(`http://127.0.0.1:${address.port}/api/absensi/${route}`, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + auth, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const location = { latitude: 0, longitude: 0, accuracy: 5 };
+  assert.equal((await post("presensi", token(102, "Admin"), location)).status, 403);
+  assert.equal((await post("override", token(102, "Admin"), {
+    username: "ustadz-baru", sesi: "Maghrib", status: "Hadir",
+  })).status, 403);
+  const valid = await post("presensi", token(101, "Ustadz"), location);
+  assert.equal(valid.status, 201);
+  assert.equal((await valid.json() as any).absensi.halqah, "Halqah Fiktif");
+});

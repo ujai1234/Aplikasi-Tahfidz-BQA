@@ -348,7 +348,7 @@ export function PresensiTimeForm() {
         icon={Clock3}
         tone="bg-info-soft text-info"
         title="Waktu Presensi"
-        description="Jadwal sesi Subuh & Maghrib (Senin–Jumat)"
+        description="Jam sesi Subuh dan Maghrib"
       />
       <CardContent>
         <form
@@ -375,8 +375,7 @@ export function PresensiTimeForm() {
             </Field>
           </div>
           <p className="text-[11.5px] font-medium text-slate-500 mt-3 border-t pt-3">
-            Sabtu–Minggu libur. Hari Jumat berlaku sesi khusus (jam diatur terpisah:
-            presensi_jumat_mulai / presensi_jumat_selesai).
+            Mulai 7 Desember WIB: Senin–Rabu dua sesi, Kamis dan Sabtu hanya Subuh, Ahad hanya Maghrib. Jumat khusus setoran dan tidak membuka presensi internal.
           </p>
           <SaveButton label="Simpan Waktu Presensi" saving={saving} />
         </form>
@@ -527,7 +526,7 @@ export function TentangCard() {
           <CheckItem ok>Setiap perubahan tercatat pada audit trail</CheckItem>
           <p className="text-xs leading-relaxed font-medium text-muted-foreground">
             Konfigurasi mencakup radius GPS, koordinat pesantren, jadwal presensi
-            (Subuh/Maghrib/Jumat), dan jendela waktu evaluasi harian.
+            (Subuh/Maghrib), dan jendela waktu evaluasi harian.
           </p>
         </div>
         <div className="space-y-4">
