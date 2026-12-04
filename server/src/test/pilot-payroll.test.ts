@@ -22,6 +22,18 @@ test("pilot weekday matrix, historical treatment and honor rules", () => {
   assert.equal(honorForRow({ tanggal: "2027-01-04", status: "Hadir", dutyType: null, honorAmount: null }, "2027-01-04").needsReview, true);
 });
 
+test("attendance saved before pilot activation respects the configured WIB cutover", () => {
+  const pilotFrom = "2026-12-07";
+  const legacy = { tanggal: pilotFrom, status: "Hadir", dutyType: "legacy", honorAmount: 40_000 } as const;
+  assert.deepEqual(honorForRow({ ...legacy, tanggal: "2026-12-06" }, pilotFrom),
+    { honor: 40_000, routine: false, needsReview: false });
+  assert.deepEqual(honorForRow(legacy, pilotFrom), { honor: 0, routine: false, needsReview: true });
+  assert.deepEqual(honorForRow({ ...legacy, tanggal: "2026-12-08" }, pilotFrom),
+    { honor: 0, routine: false, needsReview: true });
+  assert.deepEqual(honorForRow({ ...legacy, status: "Izin" }, pilotFrom),
+    { honor: 0, routine: false, needsReview: false });
+});
+
 test("Tahfidz HTTP payroll serves synthetic data only to the matching service key", async t => {
   const dir = mkdtempSync(path.join(tmpdir(), "bqa-pilot-"));
   const secret = randomBytes(32).toString("hex");
@@ -69,6 +81,16 @@ test("Tahfidz HTTP payroll serves synthetic data only to the matching service ke
   const report = await result.json() as any;
   assert.deepEqual([report.totalJP, report.paidSessions, report.routineSessions, report.totalHonor], [9, 7, 2, 140_000]);
   assert.deepEqual(report.items.map((item: any) => item.totalHonor).sort(), [40_000, 40_000, 60_000]);
+
+  db.insert(absensiUstadz).values({
+    tanggal: "2027-01-04", teacherUserId: 3, sesi: "Subuh", status: "Hadir",
+    nama: "Fiktif 3", username: "fixture-3", jam: "05:00", createdBy: "fixture",
+    createdAt: "2027-01-04 05:00:00", dutyType: "legacy", honorAmount: 40_000,
+  }).run();
+  const cutoverReport = await (await fetch(endpoint, { headers })).json() as any;
+  assert.equal(cutoverReport.needsReview, 1);
+  assert.equal(cutoverReport.items.find((item: any) => item.teacherUserId === 3).needsReview, 1);
+  assert.deepEqual(cutoverReport.items.map((item: any) => item.totalHonor).sort(), [40_000, 40_000, 60_000]);
 
   db.insert(users).values([
     { id: 1, username: "fixture-1", nama: "Fiktif 1", role: "Ustadz", passwordHash: "unused-test-fixture", createdAt: "", updatedAt: "" },

@@ -18,9 +18,10 @@ catatan Hadir di sesi pengawasan Tahfidz. Murojaah tetap tercatat tetapi tidak
 menambah kafaah. Izin dan sakit tidak dibayar. Tarif pelajaran umum HRIS tidak
 berubah. Nominal dan jenis tugas disimpan saat presensi dicatat, sehingga
 perubahan roster tidak mengubah honor presensi yang sudah tercatat. Catatan
-lama sebelum tanggal berlaku tetap menggunakan rekap lama. Catatan tanpa
-klasifikasi dari tanggal berlaku dan setelahnya perlu ditinjau, bukan diberi
-honor secara otomatis.
+lama sebelum tanggal berlaku tetap menggunakan rekap lama. Presensi Hadir
+dengan klasifikasi lama atau tanpa klasifikasi pada atau setelah tanggal
+berlaku akan ditandai untuk peninjauan dan tidak ditambahkan ke subtotal sampai
+diverifikasi. Perubahan ini tidak menulis ulang catatan presensi.
 
 ## Rilis terkoordinasi dengan HRIS
 1. Siapkan cadangan database dan ujicoba pemulihan sebelum rollout. Jangan
@@ -34,7 +35,10 @@ honor secara otomatis.
    roster yang disetujui, dan set `TAHFIDZ_MUQIM_IDS` sebagai daftar dipisah koma.
    Jangan memasukkan Admin atau menebak identitas dari nama/email yang ambigu.
    Konfigurasi tersebut tidak dimasukkan ke repositori.
-4. Deploy kedua revisi pada jendela yang sama. Periksa status dari akun
+4. Pastikan tanggal pilot sudah diatur sebelum sesi pertama (Senin pukul
+   04.30 WIB jika jam bawaan belum diubah) dan deploy kedua revisi pada jendela
+   yang sama. Pastikan pula roster berlaku untuk semua sesi berhonor: aplikasi
+   memeriksa daftar muqim, belum mendukung penugasan per sesi. Periksa status dari akun
    Admin/Keuangan HRIS, rekap yang baru serta satu bulan lama. Jika rekap
    menandai sesi atau akun perlu ditinjau, cocokkan datanya sebelum pembayaran.
    Jangan mengembalikan endpoint versi lama yang tidak mewajibkan kredensial.

@@ -32,9 +32,12 @@ export function recordedHonor(duty: Duty, status: string, muqim: boolean): numbe
 
 export function honorForRow(row: { tanggal: string; status: string; dutyType: Duty | null; honorAmount: number | null }, pilotFrom: string | undefined) {
   if (row.status !== "Hadir") return { honor: 0, routine: false, needsReview: false };
+  const pilotPeriod = !!pilotFrom && row.tanggal >= pilotFrom;
+  // Late configuration can leave legacy rows with the old rate inside the pilot.
+  if (pilotPeriod && row.dutyType === "legacy") return { honor: 0, routine: false, needsReview: true };
   if (row.dutyType && row.honorAmount !== null) {
     return { honor: row.honorAmount, routine: row.dutyType === "murojaah", needsReview: false };
   }
-  if (pilotFrom && row.tanggal >= pilotFrom) return { honor: 0, routine: false, needsReview: true };
+  if (pilotPeriod) return { honor: 0, routine: false, needsReview: true };
   return { honor: LEGACY_HONOR, routine: false, needsReview: false };
 }
