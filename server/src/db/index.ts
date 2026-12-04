@@ -146,6 +146,19 @@ sqlite.exec(`
   );
 `);
 
+// Historical rows are deliberately left NULL; rates are frozen on new writes.
+const attendanceCols = new Set((sqlite.prepare("PRAGMA table_info(absensi_ustadz)").all() as Array<{ name: string }>).map(c => c.name));
+sqlite.transaction(() => {
+  for (const [column, sql] of [
+    ["teacher_user_id", "ALTER TABLE absensi_ustadz ADD COLUMN teacher_user_id INTEGER"],
+    ["duty_type", "ALTER TABLE absensi_ustadz ADD COLUMN duty_type TEXT"],
+    ["honor_amount", "ALTER TABLE absensi_ustadz ADD COLUMN honor_amount INTEGER"],
+  ]) {
+    if (!attendanceCols.has(column)) sqlite.exec(sql);
+  }
+  sqlite.exec("CREATE UNIQUE INDEX IF NOT EXISTS attendance_teacher_date_session_idx ON absensi_ustadz (teacher_user_id, tanggal, sesi) WHERE teacher_user_id IS NOT NULL");
+})();
+
 const studentCols = sqlite.prepare("PRAGMA table_info(students)").all() as Array<{ name: string }>;
 const studentColNames = new Set(studentCols.map((c) => c.name));
 const studentMigrations: Array<[string, string]> = [

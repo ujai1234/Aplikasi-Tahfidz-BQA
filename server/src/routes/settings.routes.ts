@@ -19,6 +19,18 @@ settingsRouter.get("/", requireAuth, (req, res) => {
 settingsRouter.put("/", ...requireAdmin, validateBody(updateSchema), (req, res) => {
   const { values } = req.body as z.infer<typeof updateSchema>;
 
+  const allowed = Object.fromEntries(Object.entries(values).filter(([key]) => SETTING_KEYS.includes(key)));
+  const merged = { ...getSettings(), ...allowed };
+  if (Object.keys(allowed).some(key => key.startsWith("presensi_"))) {
+    const windows = ["subuh", "maghrib", "jumat"].map(sesi =>
+      [merged[`presensi_${sesi}_mulai`], merged[`presensi_${sesi}_selesai`]]);
+    if (windows.some(([start, end]) =>
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(start) ||
+      !/^([01]\d|2[0-3]):[0-5]\d$/.test(end) || start >= end) ||
+      windows[0][1] >= windows[1][0]) {
+      return res.status(400).json({ error: "Jam presensi harus valid dan tidak tumpang tindih" });
+    }
+  }
   const changed: string[] = [];
   for (const [key, value] of Object.entries(values)) {
     if (!SETTING_KEYS.includes(key)) continue;

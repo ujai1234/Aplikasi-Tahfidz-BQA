@@ -1,6 +1,8 @@
+import { env } from "../env";
+import { pilotDuty, dutyReason, recordedHonor, type Duty } from "../lib/attendance-policy";
 // @ts-nocheck
 import { Router } from "express";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
 import { absensiUstadz, users } from "../db/schema";
@@ -43,14 +45,37 @@ const overrideSchema = z.object({
   keterangan: z.string().nullish(),
 });
 
-function cekDuplikasi(tanggal: string, username: string, sesi: "Subuh" | "Maghrib") {
+function attendanceIdentity(id: number, username: string) {
+  return or(eq(absensiUstadz.teacherUserId, id), and(isNull(absensiUstadz.teacherUserId), eq(absensiUstadz.username, username)));
+}
+
+function activeTeacher(id: number) {
+  const target = db.select().from(users).where(eq(users.id, id)).get();
+  if (!target || target.status !== "Aktif" || !["Ustadz", "Ustadzah"].includes(target.role)) {
+    throw new HttpError(403, "Presensi hanya untuk akun ustadz/ustadzah aktif");
+  }
+  return target;
+}
+
+function attendanceFields(target: typeof users.$inferSelect, duty: Duty, status: string) {
+  return {
+    teacherUserId: target.id,
+    username: target.username,
+    nama: target.nama,
+    halqah: target.halqah,
+    dutyType: duty,
+    honorAmount: recordedHonor(duty, status, env.TAHFIDZ_MUQIM_IDS.has(target.id)),
+  };
+}
+
+function cekDuplikasi(tanggal: string, id: number, username: string, sesi: "Subuh" | "Maghrib") {
   const existing = db
     .select()
     .from(absensiUstadz)
     .where(
       and(
         eq(absensiUstadz.tanggal, tanggal),
-        eq(absensiUstadz.username, username),
+        attendanceIdentity(id, username),
         eq(absensiUstadz.sesi, sesi)
       )
     )
@@ -72,12 +97,13 @@ absensiRouter.get("/status", (req, res) => {
     .select()
     .from(absensiUstadz)
     .where(
-      and(eq(absensiUstadz.tanggal, now.date), eq(absensiUstadz.username, req.user!.username))
+      and(eq(absensiUstadz.tanggal, now.date), attendanceIdentity(req.user!.id, req.user!.username))
     )
     .all();
 
   const settings = getSettings();
   res.json({
+    pilotAktif: !!env.TAHFIDZ_PILOT_FROM && now.date >= env.TAHFIDZ_PILOT_FROM,
     serverDate: now.date,
     serverTime: now.time,
     sesiBerjalan: sesi,
@@ -113,7 +139,7 @@ absensiRouter.get("/", validateQuery(listQuerySchema), (req, res) => {
 
   const filters = [];
   if (req.user!.role === "Ustadz" || req.user!.role === "Ustadzah") {
-    filters.push(eq(absensiUstadz.username, req.user!.username));
+    filters.push(attendanceIdentity(req.user!.id, req.user!.username));
   } else if (scopedHalqah) {
     filters.push(eq(absensiUstadz.halqah, scopedHalqah));
   }
@@ -143,7 +169,8 @@ absensiRouter.post("/presensi", requireWrite, validateBody(presensiSchema), (req
     throw new HttpError(403, sesi.reason ?? "Sesi presensi sedang ditutup");
   }
 
-  cekDuplikasi(now.date, req.user!.username, sesi.sesi);
+  const target = activeTeacher(req.user!.id);
+  cekDuplikasi(now.date, target.id, target.username, sesi.sesi);
 
   const lokasi = jarakDariPesantren(latitude, longitude, accuracy);
   if (!lokasi.dalamRadius) {
@@ -159,10 +186,8 @@ absensiRouter.post("/presensi", requireWrite, validateBody(presensiSchema), (req
     .values({
       tanggal: now.date,
       jam: now.time,
-      username: req.user!.username,
-      nama: req.user!.nama,
+      ...attendanceFields(target, sesi.duty ?? "legacy", "Hadir"),
       sesi: sesi.sesi,
-      halqah: req.user!.halqah,
       status: "Hadir",
       jarakMeter: lokasi.jarakMeter,
       lokasiValidasi: true,
@@ -193,17 +218,16 @@ absensiRouter.post("/izin", requireWrite, validateBody(izinSchema), (req, res) =
   if (!sesi.open || !sesi.sesi) {
     throw new HttpError(403, sesi.reason ?? "Sesi presensi sedang ditutup");
   }
-  cekDuplikasi(now.date, req.user!.username, sesi.sesi);
+  const target = activeTeacher(req.user!.id);
+  cekDuplikasi(now.date, target.id, target.username, sesi.sesi);
 
   const inserted = db
     .insert(absensiUstadz)
     .values({
       tanggal: now.date,
       jam: now.time,
-      username: req.user!.username,
-      nama: req.user!.nama,
+      ...attendanceFields(target, sesi.duty ?? "legacy", status),
       sesi: sesi.sesi,
-      halqah: req.user!.halqah,
       status,
       jarakMeter: null,
       lokasiValidasi: false,
@@ -233,17 +257,19 @@ absensiRouter.post(
     const target = db.select().from(users).where(eq(users.username, username)).get();
     if (!target) throw new HttpError(404, `User "${username}" tidak ditemukan`);
 
-    cekDuplikasi(now.date, username, sesi);
+    activeTeacher(target.id);
+    const active = env.TAHFIDZ_PILOT_FROM && now.date >= env.TAHFIDZ_PILOT_FROM;
+    const duty = active ? pilotDuty(now.day, sesi) : "legacy";
+    if (!duty) throw new HttpError(403, dutyReason(now.day));
+    cekDuplikasi(now.date, target.id, target.username, sesi);
 
     const inserted = db
       .insert(absensiUstadz)
       .values({
         tanggal: now.date,
         jam: now.time,
-        username: target.username,
-        nama: target.nama,
+        ...attendanceFields(target, duty, status),
         sesi,
-        halqah: target.halqah,
         status,
         jarakMeter: null,
         lokasiValidasi: false,

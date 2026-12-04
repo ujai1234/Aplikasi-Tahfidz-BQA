@@ -1,3 +1,4 @@
+import { validPilotDate } from "./lib/attendance-policy";
 import "dotenv/config";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
@@ -36,7 +37,18 @@ function authSecret(name: string): string {
   return fs.readFileSync(secretPath, "utf8").trim();
 }
 
+const pilotFrom = process.env.TAHFIDZ_PILOT_FROM?.trim() || undefined;
+if (pilotFrom && !validPilotDate(pilotFrom)) throw new Error("TAHFIDZ_PILOT_FROM harus tanggal valid YYYY-MM-DD");
+const configuredMuqim = (process.env.TAHFIDZ_MUQIM_IDS ?? "").split(",").map(v => v.trim()).filter(Boolean);
+if (configuredMuqim.some(v => !/^[1-9]\d*$/.test(v) || !Number.isSafeInteger(Number(v)))) {
+  throw new Error("TAHFIDZ_MUQIM_IDS harus berisi ID akun numerik yang valid");
+}
+if (pilotFrom && !configuredMuqim.length) throw new Error("Daftar muqim wajib diisi sebelum pilot diaktifkan");
+
 export const env = {
+  TAHFIDZ_PILOT_FROM: pilotFrom,
+  TAHFIDZ_MUQIM_IDS: new Set(configuredMuqim.map(Number)),
+  HRIS_API_KEY: process.env.TAHFIDZ_PAYROLL_API_KEY?.trim() || undefined,
   PORT: Number(process.env.PORT ?? 4000),
   JWT_SECRET: authSecret("JWT_SECRET"),
   BETTER_AUTH_SECRET: authSecret("BETTER_AUTH_SECRET"),

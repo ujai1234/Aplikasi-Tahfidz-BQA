@@ -68,6 +68,9 @@ export const dataSantri = sqliteTable("tahfidz_evaluations", {
 
 export const absensiUstadz = sqliteTable("absensi_ustadz", {
     id: text("id").primaryKey().$defaultFn(() => crypto.randomUUID()),
+    teacherUserId: integer("teacher_user_id"),
+    dutyType: text("duty_type", { enum: ["legacy", "tahfidz", "murojaah"] }),
+    honorAmount: integer("honor_amount"),
     tanggal: text("tanggal").notNull(),
     jam: text("jam").notNull(),
     username: text("username").notNull(),

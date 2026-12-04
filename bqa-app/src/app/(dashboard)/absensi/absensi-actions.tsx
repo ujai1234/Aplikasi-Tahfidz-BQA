@@ -177,7 +177,7 @@ export function PresensiCard() {
           {sesi.open && sesi.sesi ? (
             <Badge variant="success">
               <LiveDot />
-              Sesi {sesi.sesi} Berlangsung
+              {sesi.duty === "murojaah" ? "Murojaah · tugas rutin" : `Sesi ${sesi.sesi} berlangsung`}
             </Badge>
           ) : (
             <Badge variant="neutral">Sesi Ditutup</Badge>
@@ -395,7 +395,9 @@ export function PresensiCard() {
           </>
         )}
         <p className="text-center text-xs text-muted-foreground">
-          Satu presensi per sesi per hari · Senin–Jumat · Jumat: sesi khusus
+          {status.pilotAktif
+            ? "Senin–Rabu pagi dan Magrib · Kamis pagi · Sabtu pagi dan Ahad malam: murojaah · Jumat: setoran khusus"
+            : "Satu presensi per sesi per hari · Senin–Jumat · Jumat: sesi khusus"}
           04:30–21:00
         </p>
       </CardContent>
@@ -496,7 +498,7 @@ export function OverrideForm() {
         {mutation.isPending ? "Menyimpan…" : "Simpan Presensi Manual"}
       </Button>
       <p className="text-center text-xs text-muted-foreground">
-        Override tanpa batasan GPS &amp; waktu — seluruh presensi manual tercatat pada
+        Override tanpa GPS; pada masa uji coba, hanya sesi yang terjadwal — seluruh presensi manual tercatat pada
         audit trail.
       </p>
     </form>

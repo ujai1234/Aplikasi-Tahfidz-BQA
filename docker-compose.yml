@@ -8,6 +8,9 @@ services:
     ports:
       - "4000:4000"
     environment:
+      - TAHFIDZ_PAYROLL_API_KEY=${TAHFIDZ_PAYROLL_API_KEY:-}
+      - TAHFIDZ_PILOT_FROM=${TAHFIDZ_PILOT_FROM:-}
+      - TAHFIDZ_MUQIM_IDS=${TAHFIDZ_MUQIM_IDS:-}
       - PORT=4000
       - NODE_ENV=production
       - DB_PATH=/app/data/bqa.db
