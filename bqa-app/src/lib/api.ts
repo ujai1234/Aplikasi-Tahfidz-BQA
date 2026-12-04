@@ -233,9 +233,10 @@ export interface DashboardData {
 }
 
 export interface AbsensiStatus {
+  pilotAktif?: boolean;
   serverDate: string;
   serverTime: string;
-  sesiBerjalan: { open: boolean; sesi: Sesi | null; reason: string | null };
+  sesiBerjalan: { open: boolean; sesi: Sesi | null; reason: string | null; duty?: "legacy" | "tahfidz" | "murojaah" };
   presensiHariIni: Array<{
     sesi: Sesi;
     status: PresensiStatus;

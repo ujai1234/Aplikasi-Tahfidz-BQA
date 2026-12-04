@@ -1,3 +1,5 @@
+import { env } from "../env";
+import { dutyReason, pilotDuty, type Duty } from "./attendance-policy";
 import { eq } from "drizzle-orm";
 import { db } from "../db";
 import { settings } from "../db/schema";
@@ -47,8 +49,23 @@ export function resolvePresensiSession(now = wibParts()): {
   open: boolean;
   sesi: "Subuh" | "Maghrib" | null;
   reason: string | null;
+  duty?: Duty;
 } {
   const s = getSettings();
+
+  if (env.TAHFIDZ_PILOT_FROM && now.date >= env.TAHFIDZ_PILOT_FROM) {
+    const sessions = [
+      ["Subuh", s.presensi_subuh_mulai, s.presensi_subuh_selesai],
+      ["Maghrib", s.presensi_maghrib_mulai, s.presensi_maghrib_selesai],
+    ] as const;
+    for (const [sesi, start, end] of sessions) {
+      const duty = pilotDuty(now.day, sesi);
+      if (duty && isWithinWindow(now.time, start, end)) {
+        return { open: true, sesi, duty, reason: null };
+      }
+    }
+    return { open: false, sesi: null, reason: dutyReason(now.day) };
+  }
 
   if (now.day === 0 || now.day === 6) {
     return { open: false, sesi: null, reason: "Sabtu & Minggu libur — presensi tidak dibuka" };

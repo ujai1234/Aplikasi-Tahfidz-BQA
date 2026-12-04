@@ -332,6 +332,8 @@ export const dashboardRouter = Router();
       let bannerMessage = "";
       if (presensiSession.open) {
         bannerMessage = `Dibuka: Sesi ${presensiSession.sesi} sedang berlangsung saat ini.`;
+      } else if (presensiSession.reason) {
+        bannerMessage = presensiSession.reason;
       } else {
         if (now.time < settings.presensi_subuh_mulai) {
           bannerMessage = `Ditutup: Sesi terdekat Subuh (${settings.presensi_subuh_mulai} - ${settings.presensi_subuh_selesai} WIB).`;
