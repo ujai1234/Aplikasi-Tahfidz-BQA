@@ -83,6 +83,9 @@ function useSettingsForm(keys: string[]) {
     onSuccess: () => {
       toast.success("Pengaturan berhasil disimpan & langsung berlaku");
       queryClient.invalidateQueries({ queryKey: ["settings"] });
+      queryClient.invalidateQueries({ queryKey: ["absensi", "status"] });
+      queryClient.invalidateQueries({ queryKey: ["evaluasi", "status"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     },
     onError: (err) => toast.error(errorMessage(err)),
   });
@@ -432,8 +435,7 @@ export function EvaluasiTimeForm() {
             </Field>
           </div>
           <p className="text-xs leading-relaxed text-muted-foreground">
-            Input evaluasi hanya aktif hari Senin–Kamis. Di luar sesi ini hanya Admin yang
-            dapat menginput.
+            Senin–Rabu: Subuh dan Maghrib. Kamis: Subuh saja. Jumat khusus setoran dan akhir pekan khusus murojaah. Admin tetap dapat mencatat koreksi di luar jadwal.
           </p>
           <SaveButton label="Simpan Waktu Evaluasi" saving={saving} />
         </form>

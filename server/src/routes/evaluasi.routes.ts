@@ -19,7 +19,7 @@ import {
 } from "../lib/santri-utils";
 import { requireAdmin, requireAuth, requireWrite, scopeHalqah } from "../middleware/auth";
 import { validateBody, validateQuery } from "../middleware/validate";
-import { checkEvaluasiWindow } from "../lib/settings";
+import { checkEvaluasiWindow, getSettings } from "../lib/settings";
 import { wibParts } from "../lib/wib";
 
 export const evaluasiRouter = Router();
@@ -43,6 +43,19 @@ const createSchema = z.object({
 });
 
 evaluasiRouter.use(requireAuth);
+
+evaluasiRouter.get("/status", (_req, res) => {
+  const now = wibParts();
+  const settings = getSettings();
+  res.set("Cache-Control", "no-store");
+  res.json({
+    serverDate: now.date,
+    sessions: {
+      Subuh: checkEvaluasiWindow("Subuh", now, settings),
+      Maghrib: checkEvaluasiWindow("Maghrib", now, settings),
+    },
+  });
+});
 
 evaluasiRouter.get("/", validateQuery(listQuerySchema), (req, res) => {
   const { tanggal, halqah, status, q, limit } = res.locals.query as z.infer<

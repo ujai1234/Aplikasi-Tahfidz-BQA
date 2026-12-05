@@ -225,6 +225,11 @@ export function DashboardClient() {
       queryFn: () => api.dashboard(dashboardQuery),
     });
 
+    const { data: livePresensi } = useQuery({
+      queryKey: ["absensi", "status"],
+      queryFn: () => api.absensi.status(),
+      refetchInterval: 15_000,
+    });
     const isCustomFilter =
       mode !== "all" || (isSupervisor && filterHalqah !== "Semua Halqah");
 
@@ -274,7 +279,12 @@ const {
   bulanIniLabel = "Bulan Ini",
   sesi,
 } = data;
-const isPresensiOpen = presensiBanner?.open ?? false;
+const isPresensiOpen = livePresensi?.sesiBerjalan.open ?? presensiBanner?.open ?? false;
+const activeSlot = livePresensi ? livePresensi.sesiBerjalan.sesi : presensiBanner?.sesi;
+const displayedSlots = livePresensi?.sesiHariIni;
+const subuhToday = displayedSlots?.find((slot) => slot.sesi === "Subuh");
+const maghribToday = displayedSlots?.find((slot) => slot.sesi === "Maghrib");
+const canCheckIn = !isSupervisor && !!user?.halqah?.trim() && !["-", "—"].includes(user.halqah.trim()) && user.status !== "Nonaktif";
 const hasBulanIniActivity = rekapPresensiBulanIni.some(
   (item) => item.totalHadir > 0 || item.izin > 0 || item.sakit > 0
 );
@@ -344,29 +354,20 @@ return (
             <Lock className="size-4.5 text-rose-600 shrink-0" />
           )}
           <p className="text-[13px] font-semibold">
-            {presensiBanner?.message ?? "Presensi kehadiran sesi ustadz."}
+            {livePresensi?.pesanJadwal ?? presensiBanner?.message ?? "Presensi kehadiran sesi ustadz."}
           </p>
         </div>
 
-        <Link
-          href="/absensi"
-          className={`flex items-center gap-1.5 rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all shadow-xs ${isPresensiOpen
-              ? "bg-emerald-600 text-white hover:bg-emerald-700"
-              : "bg-rose-200/90 text-rose-800 hover:bg-rose-300"
-            }`}
-        >
-          {isPresensiOpen ? (
-            <>
-              <Unlock className="size-3.5" />
-              <span>Presensi Sekarang</span>
-            </>
-          ) : (
-            <>
-              <Lock className="size-3.5" />
-              <span>Presensi Ditutup</span>
-            </>
-          )}
-        </Link>
+        {isPresensiOpen ? (
+          <Link href="/absensi" className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700">
+            <Unlock className="size-3.5" />
+            {canCheckIn ? "Presensi Sekarang" : "Lihat Presensi"}
+          </Link>
+        ) : (
+          <span className="flex items-center gap-1.5 rounded-xl bg-rose-200/90 px-3.5 py-1.5 text-xs font-bold text-rose-800">
+            <Lock className="size-3.5" /> Presensi Ditutup
+          </span>
+        )}
       </div>
 
       {/* Filter Bar: Tanggal, Bulan, Tahun, dan Halqah */}
@@ -762,14 +763,14 @@ return (
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <p className="text-[10.5px] font-bold uppercase tracking-wider text-amber-700">
-                  Sesi Subuh
+                  {subuhToday?.duty === "murojaah" ? "Murojaah Subuh" : "Sesi Subuh"}
                 </p>
-                {isPresensiOpen && presensiBanner?.sesi === "Subuh" && (
+                {isPresensiOpen && activeSlot === "Subuh" && (
                   <Badge variant="success">Sedang Buka</Badge>
                 )}
               </div>
               <p className="font-display text-lg font-extrabold text-ink tabular-nums">
-                {sesi?.subuh?.mulai ?? "04:45"} – {sesi?.subuh?.selesai ?? "06:30"} WIB
+                {displayedSlots ? (subuhToday ? `${subuhToday.mulai}–${subuhToday.selesai} WIB` : "Tidak dijadwalkan") : "Memuat jadwal…"}
               </p>
               <p className="text-[11.5px] font-semibold text-muted-foreground">
                 {sesi?.subuh?.hadir ?? stats.presensiSubuh} ustadz hadir hari ini
@@ -786,14 +787,14 @@ return (
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <p className="text-[10.5px] font-bold uppercase tracking-wider text-indigo-700">
-                  Sesi Maghrib
+                  {maghribToday?.duty === "murojaah" ? "Murojaah Maghrib" : "Sesi Maghrib"}
                 </p>
-                {isPresensiOpen && presensiBanner?.sesi === "Maghrib" && (
+                {isPresensiOpen && activeSlot === "Maghrib" && (
                   <Badge variant="success">Sedang Buka</Badge>
                 )}
               </div>
               <p className="font-display text-lg font-extrabold text-ink tabular-nums">
-                {sesi?.maghrib?.mulai ?? "17:45"} – {sesi?.maghrib?.selesai ?? "19:30"} WIB
+                {displayedSlots ? (maghribToday ? `${maghribToday.mulai}–${maghribToday.selesai} WIB` : "Tidak dijadwalkan") : "Memuat jadwal…"}
               </p>
               <p className="text-[11.5px] font-semibold text-muted-foreground">
                 {sesi?.maghrib?.hadir ?? stats.presensiMaghrib} ustadz hadir hari ini

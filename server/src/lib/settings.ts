@@ -1,5 +1,5 @@
 import { eq } from "drizzle-orm";
-import { PILOT_FROM, pilotSession } from "./presensi-pilot";
+import { PILOT_FROM, pilotDuty, pilotSession, type PresensiSlot } from "./presensi-pilot";
 import { db } from "../db";
 import { settings } from "../db/schema";
 import { wibParts, isWithinWindow, haversineMeter } from "./wib";
@@ -44,13 +44,11 @@ export function setSetting(key: string, value: string): void {
     .run();
 }
 
-export function resolvePresensiSession(now = wibParts()): {
+export function resolvePresensiSession(now = wibParts(), s = getSettings()): {
   open: boolean;
   sesi: "Subuh" | "Maghrib" | null;
   reason: string | null;
 } {
-  const s = getSettings();
-
   if (now.date >= PILOT_FROM) return pilotSession(now.day, now.time, s);
 
   if (now.day === 0 || now.day === 6) {
@@ -85,25 +83,80 @@ export function resolvePresensiSession(now = wibParts()): {
   };
 }
 
-export function checkEvaluasiWindow(sesi: "Subuh" | "Maghrib", now = wibParts()): {
-  open: boolean;
-  reason: string | null;
-} {
-  const s = getSettings();
+const SLOT_ORDER = ["Subuh", "Maghrib"] as const;
+const HARI = ["Ahad", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 
-  if (now.day === 0 || now.day === 5 || now.day === 6) {
-    return { open: false, reason: "Evaluasi hanya dapat diinput hari Senin–Kamis" };
+export function presensiSlots(date: string, day: number, settings: AppSettings) {
+  return SLOT_ORDER.flatMap((sesi) => {
+    const duty = date >= PILOT_FROM ? pilotDuty(day, sesi) : (day >= 1 && day <= 5 ? "pengawasan" : null);
+    if (!duty) return [];
+    const key = sesi.toLowerCase();
+    const isLegacyFriday = date < PILOT_FROM && day === 5;
+    const mulai = isLegacyFriday
+      ? (sesi === "Subuh" ? settings.presensi_jumat_mulai : maxTime("12:00", settings.presensi_jumat_mulai))
+      : settings[`presensi_${key}_mulai`];
+    const selesai = isLegacyFriday
+      ? (sesi === "Subuh" ? minTime("11:59", settings.presensi_jumat_selesai) : settings.presensi_jumat_selesai)
+      : settings[`presensi_${key}_selesai`];
+    return mulai <= selesai ? [{ sesi, duty, mulai, selesai }] : [];
+  }).sort((a, b) => a.mulai.localeCompare(b.mulai));
+}
+
+function minTime(a: string, b: string) { return a < b ? a : b; }
+function maxTime(a: string, b: string) { return a > b ? a : b; }
+
+export function presensiDisplay(now = wibParts(), settings = getSettings()) {
+  const current = resolvePresensiSession(now, settings);
+  const slots = presensiSlots(now.date, now.day, settings);
+  const label = (slot: (typeof slots)[number]) =>
+    slot.duty === "murojaah" ? `Murojaah ${slot.sesi}` : `Sesi ${slot.sesi}`;
+  if (current.open) {
+    const active = slots.find(({ sesi }) => sesi === current.sesi);
+    return {
+      current, slots,
+      message: `Dibuka: ${active ? label(active) : `Sesi ${current.sesi}`} sedang berlangsung.`,
+    };
   }
 
-  const [mulai, selesai] =
-    sesi === "Subuh"
-      ? [s.evaluasi_subuh_mulai, s.evaluasi_subuh_selesai]
-      : [s.evaluasi_maghrib_mulai, s.evaluasi_maghrib_selesai];
+  for (let offset = 0; offset <= 7; offset++) {
+    const date = new Date(`${now.date}T00:00:00Z`);
+    date.setUTCDate(date.getUTCDate() + offset);
+    const candidate = wibParts(date);
+    const next = presensiSlots(candidate.date, candidate.day, settings)
+      .find((slot) => offset > 0 || slot.mulai > now.time);
+    if (next) {
+      const dayLabel = offset === 0
+        ? "hari ini"
+        : `${HARI[candidate.day]}, ${new Intl.DateTimeFormat("id-ID", {
+          day: "numeric", month: "long", timeZone: "UTC",
+        }).format(date)}`;
+      return {
+        current, slots,
+        message: `Ditutup. Berikutnya: ${label(next)} ${dayLabel} (${next.mulai}–${next.selesai} WIB).`,
+      };
+    }
+  }
+  return { current, slots, message: `Ditutup: ${current.reason ?? "Tidak ada sesi yang dijadwalkan."}` };
+}
 
+export function checkEvaluasiWindow(sesi: PresensiSlot, now = wibParts(), s = getSettings()) {
+  const scheduled = now.date >= PILOT_FROM
+    ? pilotDuty(now.day, sesi) === "pengawasan"
+    : now.day >= 1 && now.day <= 4;
+  const key = sesi.toLowerCase();
+  const mulai = s[`evaluasi_${key}_mulai`];
+  const selesai = s[`evaluasi_${key}_selesai`];
+
+  if (!scheduled) {
+    const reason = now.day === 5 ? "Jumat khusus setoran; evaluasi harian tidak dijadwalkan."
+      : (now.day === 0 || now.day === 6) ? "Akhir pekan khusus murojaah; evaluasi harian tidak dijadwalkan."
+      : "Kamis hanya ada evaluasi sesi Subuh.";
+    return { scheduled, mulai, selesai, open: false, reason };
+  }
   if (!isWithinWindow(now.time, mulai, selesai)) {
-    return { open: false, reason: `Sesi ${sesi} dibuka pukul ${mulai}–${selesai} WIB` };
+    return { scheduled, mulai, selesai, open: false, reason: `Sesi ${sesi} dibuka pukul ${mulai}–${selesai} WIB` };
   }
-  return { open: true, reason: null };
+  return { scheduled, mulai, selesai, open: true, reason: null };
 }
 
 export function jarakDariPesantren(

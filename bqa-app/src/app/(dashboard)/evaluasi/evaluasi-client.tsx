@@ -26,7 +26,7 @@ import {
 } from "@/components/ui/table";
 import { LinkMore } from "@/components/ui/link-more";
 import { EvaluasiForm } from "./evaluasi-form";
-import { api } from "@/lib/api";
+import { api, type Sesi } from "@/lib/api";
 import { useAuth } from "@/components/providers/auth-provider";
 import { capaianVariant } from "@/lib/utils";
 import { tanggalIndo } from "@/lib/user-utils";
@@ -40,31 +40,15 @@ const TARGET_KURIKULUM = [
   { tingkat: 6, nama: "Tahfidz Final", detail: "Juz 11 & 12", target: "15 Juz" },
 ];
 
-function evaluasiWindowOpen(
-  sesi: "Subuh" | "Maghrib",
-  settings: Record<string, string>
-): boolean {
-  const now = new Date(Date.now() + (new Date().getTimezoneOffset() + 420) * 60_000);
-  const day = now.getUTCDay();
-  const time = `${String(now.getUTCHours()).padStart(2, "0")}:${String(
-    now.getUTCMinutes()
-  ).padStart(2, "0")}`;
-  if (day === 0 || day === 5 || day === 6) return false;
-  const mulai = settings[`evaluasi_${sesi.toLowerCase()}_mulai`];
-  const selesai = settings[`evaluasi_${sesi.toLowerCase()}_selesai`];
-  if (!mulai || !selesai) return false;
-  return time >= mulai && time <= selesai;
-}
-
 export function EvaluasiClient() {
   const { user, isAdmin, isKepsek } = useAuth();
   const [limit, setLimit] = useState(5);
 
-  const { data: settingsData } = useQuery({
-    queryKey: ["settings"],
-    queryFn: () => api.settings.get(),
+  const { data: schedule, isError: scheduleError } = useQuery({
+    queryKey: ["evaluasi", "status"],
+    queryFn: () => api.evaluasi.status(),
+    refetchInterval: 15_000,
   });
-  const settings = settingsData?.settings ?? {};
 
   const { data, isLoading } = useQuery({
     queryKey: ["evaluasi", { limit }],
@@ -72,8 +56,7 @@ export function EvaluasiClient() {
   });
 
   const rows = data?.data ?? [];
-  const subuhOpen = evaluasiWindowOpen("Subuh", settings);
-  const maghribOpen = evaluasiWindowOpen("Maghrib", settings);
+  const slots: Sesi[] = ["Subuh", "Maghrib"];
 
   return (
     <>
@@ -83,33 +66,25 @@ export function EvaluasiClient() {
       />
 
       <Banner tone="info" icon={Clock}>
-        <b>Validasi waktu aktif.</b> Evaluasi hanya dapat diinput pada sesi{" "}
-        <b>
-          Subuh {settings.evaluasi_subuh_mulai ?? "05:00"}–
-          {settings.evaluasi_subuh_selesai ?? "07:00"}
-        </b>{" "}
-        atau{" "}
-        <b>
-          Maghrib {settings.evaluasi_maghrib_mulai ?? "18:30"}–
-          {settings.evaluasi_maghrib_selesai ?? "20:30"}
-        </b>
-        , hari Senin–Kamis.{" "}
-        <Badge variant={subuhOpen ? "success" : "neutral"} className="mx-1">
-          {subuhOpen && <LiveDot />} Subuh: {subuhOpen ? "Dibuka" : "Ditutup"}
-        </Badge>
-        <Badge variant={maghribOpen ? "success" : "neutral"} className="mx-1">
-          {maghribOpen && <LiveDot />} Maghrib: {maghribOpen ? "Dibuka" : "Ditutup"}
-        </Badge>
-        {isAdmin && (
-          <Badge variant="gold" className="mx-1">
-            Admin bebas waktu
-          </Badge>
-        )}
+        <b>Jadwal evaluasi harian.</b> Senin–Rabu: Subuh dan Maghrib. Kamis: Subuh saja.
+        Jumat khusus setoran; Sabtu dan Ahad khusus murojaah.{" "}
+        {scheduleError ? "Status sesi gagal dimuat." : !schedule ? "Memuat status sesi…" : slots.map((slot) => {
+          const window = schedule.sessions[slot];
+          return (
+            <Badge key={slot} variant={window.open ? "success" : "neutral"} className="mx-1">
+              {window.open && <LiveDot />}
+              {slot}: {window.scheduled
+                ? `${window.open ? "Dibuka" : "Ditutup"} · ${window.mulai}–${window.selesai} WIB`
+                : "Tidak dijadwalkan hari ini"}
+            </Badge>
+          );
+        })}
+        {isAdmin && <Badge variant="gold" className="mx-1">Admin: koreksi di luar jadwal</Badge>}
       </Banner>
 
       {!isKepsek ? (
         <div className="grid items-stretch gap-5 lg:grid-cols-[1.5fr_1fr]">
-          <EvaluasiForm />
+          <EvaluasiForm schedule={scheduleError ? undefined : schedule} />
 
           <Card className="h-full">
             <CardHeader className="border-b border-line pb-4">

@@ -11,6 +11,7 @@ import { requireAdmin, requireAuth, requireWrite, scopeHalqah } from "../middlew
 import { validateBody, validateQuery } from "../middleware/validate";
 import {
   getSettings,
+  presensiDisplay,
   jarakDariPesantren,
   resolvePresensiSession,
 } from "../lib/settings";
@@ -81,7 +82,8 @@ absensiRouter.use(requireAuth);
 
 absensiRouter.get("/status", (req, res) => {
   const now = wibParts();
-  const sesi = resolvePresensiSession(now);
+  const settings = getSettings();
+  const { current: sesi, slots, message } = presensiDisplay(now, settings);
   const rows = db
     .select()
     .from(absensiUstadz)
@@ -90,11 +92,13 @@ absensiRouter.get("/status", (req, res) => {
     )
     .all();
 
-  const settings = getSettings();
+  res.set("Cache-Control", "no-store");
   res.json({
     serverDate: now.date,
     serverTime: now.time,
     sesiBerjalan: sesi,
+    sesiHariIni: slots,
+    pesanJadwal: message,
     presensiHariIni: rows.map((row) => ({
       sesi: row.sesi,
       status: row.status,

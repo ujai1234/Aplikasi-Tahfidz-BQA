@@ -26,7 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAuth } from "@/components/providers/auth-provider";
-import { api, errorMessage } from "@/lib/api";
+import { api, errorMessage, type Sesi } from "@/lib/api";
 import { getAccurateCurrentPosition, calculateHaversineDistance } from "@/lib/geo";
 
 interface GeoState {
@@ -37,14 +37,16 @@ interface GeoState {
 
 export function PresensiCard() {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const eligible = !!user && (user.role === "Ustadz" || user.role === "Ustadzah") && !!user.halqah?.trim() && !["-", "—"].includes(user.halqah.trim()) && user.status !== "Nonaktif";
   const [geo, setGeo] = useState<GeoState | null>(null);
   const [geoError, setGeoError] = useState<string | null>(null);
   const [isLocating, setIsLocating] = useState<boolean>(true);
 
-  const { data: status, isLoading } = useQuery({
+  const { data: status, isLoading, isError, refetch } = useQuery({
     queryKey: ["absensi", "status"],
     queryFn: () => api.absensi.status(),
-    refetchInterval: 60_000,
+    refetchInterval: 15_000,
   });
 
   const refresh = useCallback(() => {
@@ -89,8 +91,8 @@ export function PresensiCard() {
   }, []);
 
   useEffect(() => {
-    detectLocation();
-  }, [detectLocation]);
+    if (eligible) void detectLocation();
+  }, [detectLocation, eligible]);
 
   const presensiMutation = useMutation({
     mutationFn: () =>
@@ -116,20 +118,24 @@ export function PresensiCard() {
     onError: (err) => toast.error(errorMessage(err)),
   });
 
-  if (isLoading || !status) {
+  if (isLoading || !status || isError) {
     return (
       <Card>
         <CardHeader>
           <CardTitle>Presensi Kehadiran</CardTitle>
         </CardHeader>
         <CardContent>
-          <p className="animate-pulse text-sm text-muted-foreground">Memuat status sesi…</p>
+          {isError ? (
+            <Button variant="outline" onClick={() => void refetch()}>Status sesi gagal dimuat. Coba lagi</Button>
+          ) : <p className="animate-pulse text-sm text-muted-foreground">Memuat status sesi…</p>}
         </CardContent>
       </Card>
     );
   }
 
   const sesi = status.sesiBerjalan;
+  const currentDuty = status.sesiHariIni?.find((slot) => slot.sesi === sesi.sesi)?.duty;
+  const sessionLabel = currentDuty === "murojaah" ? `Murojaah ${sesi.sesi}` : `Sesi ${sesi.sesi}`;
   const sudahPresensiSesiIni = sesi.sesi
     ? status.presensiHariIni.some((p) => p.sesi === sesi.sesi)
     : false;
@@ -177,7 +183,7 @@ export function PresensiCard() {
           {sesi.open && sesi.sesi ? (
             <Badge variant="success">
               <LiveDot />
-              Sesi {sesi.sesi} Berlangsung
+              {sessionLabel} Berlangsung
             </Badge>
           ) : (
             <Badge variant="neutral">Sesi Ditutup</Badge>
@@ -185,6 +191,7 @@ export function PresensiCard() {
         </CardAction>
       </CardHeader>
       <CardContent className="space-y-4">
+        {!eligible ? <p className="text-sm text-muted-foreground">{status.pesanJadwal ?? sesi.reason} Presensi mandiri khusus pengawas aktif yang memiliki halqah.</p> : <>
         <div className="flex items-center justify-between gap-3.5 rounded-2xl border border-dashed border-[#c8d6cc] bg-[#fbfdfc] px-4 py-3.5">
           <div className="flex items-center gap-3.5">
             <span
@@ -312,8 +319,8 @@ export function PresensiCard() {
           </CheckItem>
           <CheckItem ok={sesi.open}>
             {sesi.open
-              ? `Sesi ${sesi.sesi} dibuka saat ini`
-              : (sesi.reason ?? "Di luar jadwal sesi")}
+              ? `${sessionLabel} dibuka saat ini`
+              : (status.pesanJadwal ?? sesi.reason ?? "Di luar jadwal sesi")}
           </CheckItem>
           {sudahPresensiSesiIni ? (
             <CheckItem ok>
@@ -325,9 +332,9 @@ export function PresensiCard() {
               }{" "}
               — selesai
             </CheckItem>
-          ) : (
+          ) : sesi.open ? (
             <CheckItem ok={false}>Belum melakukan presensi pada sesi ini</CheckItem>
-          )}
+          ) : null}
         </div>
 
         {sudahPresensiSesiIni ? (
@@ -365,14 +372,15 @@ export function PresensiCard() {
               className="w-full rounded-2xl py-3.5 text-[14.5px]"
             >
               <Check className="size-4" strokeWidth={2.5} />
-              {presensiMutation.isPending
+              {!sesi.open ? "Presensi Ditutup"
+                : presensiMutation.isPending
                 ? "Memvalidasi…"
                 : isLocating
                   ? "Mengunci Satelit GPS Presisi…"
                   : !isWithinRadius && geo
                     ? `Di Luar Radius Pesantren (~${rawDistance}m)`
                     : sesi.open
-                      ? `Presensi Hadir — Sesi ${sesi.sesi}`
+                      ? `Presensi Hadir — ${sessionLabel}`
                       : "Presensi Tutup"}
             </Button>
             {sesi.open && (
@@ -394,6 +402,7 @@ export function PresensiCard() {
             )}
           </>
         )}
+        </>}
         <p className="text-center text-xs text-muted-foreground">
           Satu presensi per sesi. Mulai 5 Desember WIB: Senin–Rabu Subuh dan Maghrib, Kamis Subuh, Sabtu Subuh dan Ahad Maghrib (murojaah). Jumat khusus setoran, tanpa presensi internal.
         </p>
@@ -405,7 +414,14 @@ export function PresensiCard() {
 export function OverrideForm() {
   const queryClient = useQueryClient();
   const [username, setUsername] = useState("");
-  const [sesi, setSesi] = useState("Maghrib");
+  const [selectedSlot, setSelectedSlot] = useState<Sesi | "">("");
+  const { data: schedule, isError: scheduleError } = useQuery({
+    queryKey: ["absensi", "status"],
+    queryFn: () => api.absensi.status(),
+    refetchInterval: 15_000,
+  });
+  const slots = scheduleError ? [] : (schedule?.sesiHariIni ?? []);
+  const sesi = slots.find((slot) => slot.sesi === selectedSlot)?.sesi ?? slots[0]?.sesi;
   const [status, setStatus] = useState("Hadir");
 
   const { data: userData } = useQuery({
@@ -414,7 +430,7 @@ export function OverrideForm() {
       api.users.list({ role: undefined, status: "Aktif" }),
   });
   const ustadzRows = (userData?.data ?? []).filter(
-    (u) => u.role === "Ustadz" || u.role === "Ustadzah"
+    (u) => (u.role === "Ustadz" || u.role === "Ustadzah") && !!u.halqah?.trim() && !["-", "—"].includes(u.halqah.trim())
   );
 
   useEffect(() => {
@@ -427,7 +443,7 @@ export function OverrideForm() {
     mutationFn: (keterangan: string | null) =>
       api.absensi.override({
         username,
-        sesi: sesi as "Subuh" | "Maghrib",
+        sesi: sesi!,
         status: status as "Hadir" | "Izin" | "Sakit",
         ...(keterangan ? { keterangan } : {}),
       }),
@@ -444,6 +460,7 @@ export function OverrideForm() {
       className="grid gap-4"
       onSubmit={(event) => {
         event.preventDefault();
+        if (!sesi || !username) return;
         const f = new FormData(event.currentTarget);
         mutation.mutate(String(f.get("keterangan") ?? "") || null);
       }}
@@ -465,13 +482,12 @@ export function OverrideForm() {
       </Field>
       <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Sesi" required>
-          <Select value={sesi} onValueChange={setSesi}>
+          <Select value={sesi ?? ""} onValueChange={(value) => setSelectedSlot(value as Sesi)} disabled={!sesi}>
             <SelectTrigger id="override-sesi">
-              <SelectValue />
+              <SelectValue placeholder="Tidak ada sesi hari ini" />
             </SelectTrigger>
             <SelectContent position="popper">
-              <SelectItem value="Subuh">Subuh</SelectItem>
-              <SelectItem value="Maghrib">Maghrib</SelectItem>
+              {slots.map((slot) => <SelectItem key={slot.sesi} value={slot.sesi}>{slot.duty === "murojaah" ? "Murojaah " : ""}{slot.sesi}</SelectItem>)}
             </SelectContent>
           </Select>
         </Field>
@@ -491,12 +507,11 @@ export function OverrideForm() {
       <Field label="Keterangan" htmlFor="override-keterangan">
         <Input id="override-keterangan" name="keterangan" placeholder="mis. tugas luar pesantren" />
       </Field>
-      <Button type="submit" disabled={mutation.isPending} className="w-full">
+      <Button type="submit" disabled={!sesi || !username || mutation.isPending} className="w-full">
         {mutation.isPending ? "Menyimpan…" : "Simpan Presensi Manual"}
       </Button>
       <p className="text-center text-xs text-muted-foreground">
-        Override tanpa batasan GPS &amp; waktu — seluruh presensi manual tercatat pada
-        audit trail.
+        Override hanya untuk sesi yang dijadwalkan hari ini. Tidak dibatasi jam atau GPS dan tercatat di log audit.
       </p>
     </form>
   );

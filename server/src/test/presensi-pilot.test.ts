@@ -88,6 +88,17 @@ test("rekap API HRIS tetap kompatibel dan mempertahankan honor sebelum pilot", a
       headers: { Authorization: "Bearer " + auth, "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
+  const auth = { Authorization: "Bearer " + token(101, "Ustadz") };
+  const scheduleResponse = await fetch(`http://127.0.0.1:${address.port}/api/absensi/status`, { headers: auth });
+  assert.equal(scheduleResponse.status, 200);
+  const schedule = await scheduleResponse.json() as any;
+  assert.deepEqual(schedule.sesiHariIni.map((slot: any) => slot.sesi), ["Subuh"]);
+  assert.match(schedule.pesanJadwal, /Murojaah Subuh/);
+  const evaluationResponse = await fetch(`http://127.0.0.1:${address.port}/api/evaluasi/status`, { headers: auth });
+  assert.equal(evaluationResponse.status, 200);
+  const evaluations = await evaluationResponse.json() as any;
+  assert.deepEqual([evaluations.sessions.Subuh.scheduled, evaluations.sessions.Maghrib.scheduled], [false, false]);
+
   const location = { latitude: 0, longitude: 0, accuracy: 5 };
   assert.equal((await post("presensi", token(102, "Admin"), location)).status, 403);
   assert.equal((await post("override", token(102, "Admin"), {
@@ -96,4 +107,22 @@ test("rekap API HRIS tetap kompatibel dan mempertahankan honor sebelum pilot", a
   const valid = await post("presensi", token(101, "Ustadz"), location);
   assert.equal(valid.status, 201);
   assert.equal((await valid.json() as any).absensi.halqah, "Halqah Fiktif");
+});
+
+test("banner presensi mencari sesi yang benar lintas hari dan memakai jam pengaturan", async () => {
+  const { presensiDisplay, SETTING_DEFAULTS, checkEvaluasiWindow } = await import("../lib/settings");
+  const settings = { ...SETTING_DEFAULTS, presensi_maghrib_selesai: "19:00", evaluasi_maghrib_selesai: "21:30" };
+  const wib = (date: string, day: number, time: string) => ({ date, day, time, timestamp: "" });
+  const sabtu = presensiDisplay(wib("2026-12-05", 6, "08:00"), settings);
+  assert.equal(sabtu.current.open, false);
+  assert.deepEqual(sabtu.slots.map((slot) => slot.sesi), ["Subuh"]);
+  assert.match(sabtu.message, /Murojaah Maghrib Ahad, 6 Desember \(18:00–19:00 WIB\)/);
+  assert.match(presensiDisplay(wib("2026-12-05", 6, "04:00"), settings).message, /Murojaah Subuh hari ini/);
+  assert.match(presensiDisplay(wib("2026-12-10", 4, "18:15"), settings).message, /Murojaah Subuh Sabtu, 12 Desember/);
+  assert.equal(presensiDisplay(wib("2026-12-11", 5, "11:00"), settings).current.open, false);
+  assert.equal(presensiDisplay(wib("2026-12-06", 0, "18:15"), settings).current.open, true);
+  assert.equal(checkEvaluasiWindow("Maghrib", wib("2026-12-10", 4, "19:00"), settings).scheduled, false);
+  assert.equal(checkEvaluasiWindow("Subuh", wib("2026-12-10", 4, "05:30"), settings).open, true);
+  assert.equal(checkEvaluasiWindow("Subuh", wib("2026-12-05", 6, "05:30"), settings).scheduled, false);
+  assert.equal(checkEvaluasiWindow("Maghrib", wib("2026-12-09", 3, "21:15"), settings).open, true);
 });

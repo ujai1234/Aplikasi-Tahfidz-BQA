@@ -232,10 +232,19 @@ export interface DashboardData {
   };
 }
 
+export interface EvaluasiStatus {
+  serverDate: string;
+  sessions: Record<Sesi, {
+    scheduled: boolean; mulai: string; selesai: string; open: boolean; reason: string | null;
+  }>;
+}
+
 export interface AbsensiStatus {
   serverDate: string;
   serverTime: string;
   sesiBerjalan: { open: boolean; sesi: Sesi | null; reason: string | null };
+  sesiHariIni: Array<{ sesi: Sesi; duty: "pengawasan" | "murojaah"; mulai: string; selesai: string }>;
+  pesanJadwal: string;
   presensiHariIni: Array<{
     sesi: Sesi;
     status: PresensiStatus;
@@ -477,6 +486,9 @@ export const api = {
   },
 
   evaluasi: {
+    status() {
+      return request<EvaluasiStatus>("/evaluasi/status");
+    },
     list(
       query: {
         tanggal?: string;

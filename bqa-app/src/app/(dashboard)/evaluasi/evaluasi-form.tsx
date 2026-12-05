@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -21,26 +21,24 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useAuth } from "@/components/providers/auth-provider";
-import { api, errorMessage, type CapaianStatus, type Sesi } from "@/lib/api";
+import { api, errorMessage, type CapaianStatus, type EvaluasiStatus, type Sesi } from "@/lib/api";
 
 interface EvaluasiFormValues {
   penyebab: string;
   catatan: string;
 }
 
-export function EvaluasiForm() {
-  const today = useMemo(
-    () =>
-      new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(
-        new Date()
-      ),
-    []
-  );
-  const { user } = useAuth();
+export function EvaluasiForm({ schedule }: { schedule?: EvaluasiStatus }) {
+  const today = schedule?.serverDate ?? "";
+  const { user, isAdmin } = useAuth();
   const queryClient = useQueryClient();
 
   const [santriId, setSantriId] = useState("");
-  const [sesi, setSesi] = useState<Sesi>("Maghrib");
+  const [selectedSlot, setSelectedSlot] = useState<Sesi | "">("");
+  const slots: Sesi[] = ["Subuh", "Maghrib"];
+  const available = schedule ? slots.filter((slot) => isAdmin || schedule.sessions[slot].open) : [];
+  const sesi = selectedSlot && available.includes(selectedSlot) ? selectedSlot : available[0];
+  const canSubmit = !!sesi;
   const [statusCapaian, setStatusCapaian] =
     useState<CapaianStatus>("Tuntas");
   const [penyebab, setPenyebab] = useState("__none__");
@@ -57,7 +55,7 @@ export function EvaluasiForm() {
     mutationFn: (values: EvaluasiFormValues) =>
       api.evaluasi.create({
         santriId: santriId,
-        sesi,
+        sesi: sesi!,
         tanggal: today,
         statusCapaian,
         penyebab:
@@ -87,12 +85,13 @@ export function EvaluasiForm() {
         <CardTitle>Form Evaluasi Harian</CardTitle>
         <CardDescription>
           Halqah {user?.halqah ?? "-"} ·{" "}
-          {new Date().toLocaleDateString("id-ID", {
+          {today ? new Date(today + "T00:00:00Z").toLocaleDateString("id-ID", {
+            timeZone: "UTC",
             weekday: "long",
             day: "numeric",
             month: "long",
             year: "numeric",
-          })}
+          }) : "Memuat tanggal WIB…"}
         </CardDescription>
       </CardHeader>
       <CardContent>
@@ -100,6 +99,10 @@ export function EvaluasiForm() {
           className="grid gap-4 sm:grid-cols-2"
           onSubmit={(event) => {
             event.preventDefault();
+            if (!canSubmit) {
+              toast.warning("Tidak ada sesi evaluasi yang dibuka saat ini.");
+              return;
+            }
             if (!santriId) {
               toast.warning("Pilih santri terlebih dahulu");
               return;
@@ -113,14 +116,13 @@ export function EvaluasiForm() {
           <Field label="Tanggal">
             <Input type="date" value={today} readOnly />
           </Field>
-          <Field label="Sesi" required>
-            <Select value={sesi} onValueChange={(v) => setSesi(v as Sesi)}>
+          <Field label="Sesi" required hint={canSubmit ? undefined : "Tidak ada sesi evaluasi yang dapat diinput saat ini."}>
+            <Select value={sesi ?? ""} onValueChange={(v) => setSelectedSlot(v as Sesi)} disabled={!canSubmit}>
               <SelectTrigger id="sesi-evaluasi">
-                <SelectValue />
+                <SelectValue placeholder="Tidak ada sesi aktif" />
               </SelectTrigger>
               <SelectContent position="popper">
-                <SelectItem value="Subuh">Subuh</SelectItem>
-                <SelectItem value="Maghrib">Maghrib</SelectItem>
+                {available.map((slot) => <SelectItem key={slot} value={slot}>{slot}</SelectItem>)}
               </SelectContent>
             </Select>
           </Field>
@@ -218,7 +220,7 @@ export function EvaluasiForm() {
             >
               Batal
             </Button>
-            <Button type="submit" disabled={mutation.isPending}>
+            <Button type="submit" disabled={!canSubmit || mutation.isPending}>
               {mutation.isPending ? "Menyimpan…" : "Simpan Evaluasi"}
             </Button>
           </div>

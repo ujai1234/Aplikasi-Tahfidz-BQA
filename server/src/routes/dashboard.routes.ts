@@ -25,7 +25,7 @@ import {
 } from "../lib/santri-utils";
 import { requireAuth, scopeHalqah } from "../middleware/auth";
 import { validateQuery } from "../middleware/validate";
-import { getSettings, resolvePresensiSession } from "../lib/settings";
+import { getSettings, presensiDisplay } from "../lib/settings";
 import { wibParts } from "../lib/wib";
 
 export const dashboardRouter = Router();
@@ -327,20 +327,7 @@ export const dashboardRouter = Router();
         },
       ];
 
-      // Presensi Session Status
-      const presensiSession = resolvePresensiSession(now);
-      let bannerMessage = "";
-      if (presensiSession.open) {
-        bannerMessage = `Dibuka: Sesi ${presensiSession.sesi} sedang berlangsung saat ini.`;
-      } else {
-        if (now.time < settings.presensi_subuh_mulai) {
-          bannerMessage = `Ditutup: Sesi terdekat Subuh (${settings.presensi_subuh_mulai} - ${settings.presensi_subuh_selesai} WIB).`;
-        } else if (now.time < settings.presensi_maghrib_mulai) {
-          bannerMessage = `Ditutup: Sesi terdekat Maghrib (${settings.presensi_maghrib_mulai} - ${settings.presensi_maghrib_selesai} WIB).`;
-        } else {
-          bannerMessage = `Ditutup: Presensi hari ini telah berakhir.`;
-        }
-      }
+      const { current: presensiSession, message: bannerMessage } = presensiDisplay(now, settings);
 
       const isSupervisor = user.role === "Admin" || user.role === "Kepsek";
 
