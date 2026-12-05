@@ -15,6 +15,7 @@ export function PersentaseTargetChart({
     { name: "Tuntas Target", count: 0, percent: 0, color: "#10b981" },
     { name: "Sedang Process", count: 0, percent: 0, color: "#f59e0b" },
     { name: "Recovery", count: 0, percent: 0, color: "#ef4444" },
+    { name: "Belum Dievaluasi", count: 0, percent: 0, color: "#94a3b8" },
   ];
 
   const items = data.length > 0 ? data : defaultItems;
@@ -36,7 +37,7 @@ export function PersentaseTargetChart({
           <div className="space-y-2">
             <div className="flex h-7 w-full overflow-hidden rounded-xl bg-slate-100 p-1 shadow-inner">
               {items.map((item) => {
-                const widthPct = total > 0 ? Math.max((item.count / total) * 100, item.count > 0 ? 5 : 0) : 0;
+                const widthPct = total > 0 ? (item.count / total) * 100 : 0;
                 return (
                   <div
                     key={item.name}
@@ -53,7 +54,7 @@ export function PersentaseTargetChart({
           </div>
 
           {/* Breakdown cards */}
-          <div className="grid grid-cols-3 gap-3">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             {items.map((item) => (
               <div
                 key={item.name}

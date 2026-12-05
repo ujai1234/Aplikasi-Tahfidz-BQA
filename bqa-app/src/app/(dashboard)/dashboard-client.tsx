@@ -53,13 +53,30 @@ import {
 } from "@/components/ui/table";
 import { PersentaseTargetChart } from "@/components/dashboard/persentase-target-chart";
 import { RekapTasmiChart } from "@/components/dashboard/rekap-tasmi-chart";
-import { api, type DashboardData, type DashboardFilterQuery } from "@/lib/api";
+import { api, ApiError, errorMessage, type DashboardData, type DashboardFilterQuery, type DashboardPage } from "@/lib/api";
 import { useAuth } from "@/components/providers/auth-provider";
 import { HALQAH_OPTIONS } from "@/app/(dashboard)/data-santri/santri-dialogs";
 import { capaianVariant, initialsOf, presensiVariant } from "@/lib/utils";
 import { tanggalIndo } from "@/lib/user-utils";
 
 type FilterMode = "all" | "today" | "date" | "month" | "year";
+type TableKey = NonNullable<DashboardData["pagination"]> extends Record<infer K, DashboardPage> ? K : never;
+type PageState = Partial<Record<`${TableKey}Page`, number>>;
+
+function DashboardPagination({ data, onPage, busy }: {
+  data?: DashboardPage; onPage: (page: number) => void; busy: boolean;
+}) {
+  if (!data || data.totalPages <= 1) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-3 text-xs text-muted-foreground">
+      <span>Halaman {data.page} dari {data.totalPages} · {data.total} catatan</span>
+      <div className="flex gap-2">
+        <Button size="sm" variant="outline" disabled={busy || data.page <= 1} onClick={() => onPage(data.page - 1)}>Sebelumnya</Button>
+        <Button size="sm" variant="outline" disabled={busy || data.page >= data.totalPages} onClick={() => onPage(data.page + 1)}>Berikutnya</Button>
+      </div>
+    </div>
+  );
+}
 
 const NAMA_BULAN_LIST = [
   { value: 1, label: "Januari" },
@@ -80,6 +97,7 @@ const TAHUN_OPTIONS = [2024, 2025, 2026, 2027];
 
 function tanggalIndoFormat(date: Date): string {
   return date.toLocaleDateString("id-ID", {
+    timeZone: "Asia/Jakarta",
     weekday: "long",
     day: "numeric",
     month: "long",
@@ -186,14 +204,8 @@ export function DashboardClient() {
 
     // Filter States
     const now = useMemo(() => new Date(), []);
-    const todayIso = useMemo(() => {
-      const y = now.getFullYear();
-      const m = String(now.getMonth() + 1).padStart(2, "0");
-      const d = String(now.getDate()).padStart(2, "0");
-      return `${y}-${m}-${d}`;
-    }, [now]);
-    const defaultYear = now.getFullYear();
-    const defaultMonth = now.getMonth() + 1;
+    const todayIso = useMemo(() => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(now), [now]);
+    const [defaultYear, defaultMonth] = todayIso.split("-").map(Number);
 
     const [mode, setMode] = useState<FilterMode>("all");
     const [filterDate, setFilterDate] = useState<string>(todayIso);
@@ -220,14 +232,25 @@ export function DashboardClient() {
       return q;
     }, [mode, filterDate, filterMonth, filterYear, isSupervisor, filterHalqah]);
 
-    const { data, isLoading, isError, isFetching, refetch } = useQuery({
-      queryKey: ["dashboard", dashboardQuery],
-      queryFn: () => api.dashboard(dashboardQuery),
+    const scopeKey = JSON.stringify([user?.id, user?.role, user?.halqah, dashboardQuery]);
+    const [paginationState, setPaginationState] = useState<{ scope: string; pages: PageState }>({ scope: "", pages: {} });
+    const pageParams = paginationState.scope === scopeKey ? paginationState.pages : {};
+    const setTablePage = (key: TableKey, page: number) =>
+      setPaginationState((previous) => ({
+        scope: scopeKey,
+        pages: { ...(previous.scope === scopeKey ? previous.pages : {}), [`${key}Page`]: page },
+      }));
+    const { data, isLoading, isError, error, isFetching, refetch } = useQuery({
+      queryKey: ["dashboard", scopeKey, pageParams],
+      queryFn: () => api.dashboard({ ...dashboardQuery, ...pageParams }),
+      enabled: !!user,
+      placeholderData: (previous, previousQuery) => previousQuery?.queryKey[1] === scopeKey ? previous : undefined,
     });
 
     const { data: livePresensi } = useQuery({
-      queryKey: ["absensi", "status"],
+      queryKey: ["absensi", "status", user?.id],
       queryFn: () => api.absensi.status(),
+      enabled: !!user,
       refetchInterval: 15_000,
     });
     const isCustomFilter =
@@ -241,11 +264,12 @@ export function DashboardClient() {
       setFilterYear(defaultYear);
     };
 
-    if (isError && !data) {
+    const accessDenied = error instanceof ApiError && error.status === 403;
+    if (accessDenied || (isError && !data)) {
       return (
         <div role="alert" className="grid min-h-[50vh] place-content-center gap-3 text-center">
-          <p>Dashboard gagal dimuat.</p>
-          <Button onClick={() => void refetch()}>Coba lagi</Button>
+          <p>{accessDenied ? errorMessage(error) : "Dashboard gagal dimuat."}</p>
+          {!accessDenied && <Button onClick={() => void refetch()}>Coba lagi</Button>}
         </div>
       );
     }
@@ -270,6 +294,8 @@ const {
   capaianHalqah = [],
   distribusiHalqah = [],
   santriPerluPerhatian,
+  santriBelumEvaluasi = [],
+  pagination,
   evaluasiTerbaru = [],
   tasmiTerbaru = [],
   rekapUstadz = [],
@@ -279,6 +305,10 @@ const {
   bulanIniLabel = "Bulan Ini",
   sesi,
 } = data;
+const focusedDay = data.filterInfo?.attendanceDate;
+const focusedDayLabel = focusedDay && focusedDay !== data.filterInfo?.today ? tanggalIndo(focusedDay) : "Hari Ini";
+const renderPagination = (key: TableKey) =>
+  <DashboardPagination data={pagination?.[key]} busy={isFetching} onPage={(page) => setTablePage(key, page)} />;
 const isPresensiOpen = livePresensi?.sesiBerjalan.open ?? presensiBanner?.open ?? false;
 const activeSlot = livePresensi ? livePresensi.sesiBerjalan.sesi : presensiBanner?.sesi;
 const displayedSlots = livePresensi?.sesiHariIni;
@@ -570,7 +600,7 @@ return (
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="Semua Halqah">Semua Halqah</SelectItem>
-                      {HALQAH_OPTIONS.map((hq) => (
+                      {(data.halqahOptions ?? HALQAH_OPTIONS).map((hq) => (
                         <SelectItem key={hq} value={hq}>
                           {hq}
                         </SelectItem>
@@ -613,7 +643,7 @@ return (
                 <AlertTriangle className="size-4 text-amber-600 shrink-0" />
                 <p>
                   Belum ada evaluasi santri yang tercatat untuk <strong>{data.filterInfo?.label}</strong>.
-                  Data di bawah menampilkan angka 0 untuk periode ini.
+                  Data presensi dan Tasmi&apos; tetap ditampilkan jika ada.
                 </p>
               </div>
               <Button
@@ -642,7 +672,7 @@ return (
                 {stats.totalSantri}
               </p>
               <p className="text-[11px] font-medium text-muted-foreground truncate">
-                {user?.halqah ? user.halqah : (isSupervisor && filterHalqah !== "Semua Halqah" ? filterHalqah : "Seluruh Halqah")}
+                {data.filterInfo?.halqah ?? "Seluruh Halqah"}
               </p>
             </div>
             <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-slate-100 text-slate-600">
@@ -662,7 +692,7 @@ return (
                 {stats.tuntas}
               </p>
               <p className="text-[11px] font-medium text-emerald-700">
-                {persentaseCapaian?.[0]?.percent ?? 0}% dari capaian
+                {persentaseCapaian?.[0]?.percent ?? 0}% dari santri aktif
               </p>
             </div>
             <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-100 text-emerald-700">
@@ -682,7 +712,7 @@ return (
                 {stats.sedang}
               </p>
               <p className="text-[11px] font-medium text-amber-700">
-                {persentaseCapaian?.[1]?.percent ?? 0}% dari capaian
+                {persentaseCapaian?.[1]?.percent ?? 0}% dari santri aktif
               </p>
             </div>
             <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-amber-100 text-amber-700">
@@ -702,7 +732,7 @@ return (
                 {stats.recovery}
               </p>
               <p className="text-[11px] font-medium text-rose-700">
-                {persentaseCapaian?.[2]?.percent ?? 0}% dari capaian
+                {persentaseCapaian?.[2]?.percent ?? 0}% dari santri aktif
               </p>
             </div>
             <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-rose-100 text-rose-700">
@@ -740,7 +770,7 @@ return (
           <CardContent className="flex items-center justify-between p-4.5">
             <div className="space-y-1">
               <p className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-700">
-                Presensi Ustadz Hari Ini
+                {isSupervisor ? "Pengawas Tercatat Hadir" : "Presensi Pribadi pada Periode Ini"}
               </p>
               <p className="font-display text-2xl font-black text-ink">
                 {stats.presensiHadir}{" "}
@@ -749,7 +779,7 @@ return (
                 </span>
               </p>
               <p className="text-[11.5px] font-medium text-muted-foreground">
-                Subuh {stats.presensiSubuh} · Maghrib {stats.presensiMaghrib}
+                Sesi hadir: Subuh {stats.presensiSubuh} · Maghrib {stats.presensiMaghrib}
               </p>
             </div>
             <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-100 text-emerald-700">
@@ -820,8 +850,8 @@ return (
               </CardTitle>
               <CardDescription>
                 {isSupervisor
-                  ? "Daftar ustadz yang sudah absen hari ini, riwayat presensi terbaru, dan rekap bulan berjalan"
-                  : "Catatan presensi kehadiran pribadi hari ini dan bulan berjalan"}
+                  ? "Kehadiran harian dan rekap pengawas sesuai filter."
+                  : "Kehadiran harian dan rekap presensi Anda sesuai filter."}
               </CardDescription>
             </div>
           </div>
@@ -839,10 +869,10 @@ return (
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-white px-4.5 py-2.5">
               <TabsList>
                 <TabsTrigger value="hari-ini">
-                  Hari Ini ({presensiHariIni.length})
+                  {focusedDayLabel} ({presensiHariIni.length})
                 </TabsTrigger>
                 <TabsTrigger value="terbaru">
-                  Riwayat Terbaru ({presensiTerbaru.length})
+                  Riwayat Periode ({pagination?.presensi.total ?? presensiTerbaru.length})
                 </TabsTrigger>
                 <TabsTrigger value="rekap">
                   Rekap {bulanIniLabel} ({rekapPresensiBulanIni.length})
@@ -854,7 +884,7 @@ return (
               <PresensiRowsTable
                 rows={presensiHariIni}
                 showDate={false}
-                emptyMessage="Belum ada ustadz yang melakukan presensi pada hari ini."
+                emptyMessage={`Belum ada presensi untuk ${focusedDayLabel.toLowerCase()}.`}
               />
             </TabsContent>
 
@@ -862,8 +892,9 @@ return (
               <PresensiRowsTable
                 rows={presensiTerbaru}
                 showDate={true}
-                emptyMessage="Belum ada data presensi ustadz yang tercatat."
+                emptyMessage="Belum ada data presensi yang tercatat untuk periode ini."
               />
+              {renderPagination("presensi")}
             </TabsContent>
 
             <TabsContent value="rekap" className="mt-0">
@@ -1025,10 +1056,10 @@ return (
             <div className="border-b border-line px-6 py-3">
               <TabsList>
                 <TabsTrigger value="evaluasi">
-                  Evaluasi Terbaru ({evaluasiTerbaru.length})
+                  Evaluasi ({pagination?.evaluasi.total ?? evaluasiTerbaru.length})
                 </TabsTrigger>
                 <TabsTrigger value="tasmi">
-                  Ujian Tasmi&apos; ({tasmiTerbaru.length})
+                  Ujian Tasmi&apos; ({pagination?.tasmi.total ?? tasmiTerbaru.length})
                 </TabsTrigger>
                 <TabsTrigger value="ustadz">
                   {isSupervisor ? "Aktivitas Halqah & Ustadz" : "Ringkasan Halqah"} ({rekapUstadz.length})
@@ -1096,6 +1127,7 @@ return (
                   </TableBody>
                 </Table>
               )}
+              {renderPagination("evaluasi")}
             </TabsContent>
 
             <TabsContent value="tasmi" className="mt-0">
@@ -1162,6 +1194,7 @@ return (
                   </TableBody>
                 </Table>
               )}
+              {renderPagination("tasmi")}
             </TabsContent>
 
             <TabsContent value="ustadz" className="mt-0">
@@ -1176,10 +1209,12 @@ return (
                       <TableHead>Ustadz / Halqah</TableHead>
                       <TableHead className="text-center">Santri</TableHead>
                       <TableHead className="text-center">Tuntas / Perhatian</TableHead>
-                      <TableHead className="text-center">Input Eval</TableHead>
-                      <TableHead className="text-center">Input Tasmi&apos;</TableHead>
+                      <TableHead className="text-center">Evaluasi Halqah</TableHead>
+                      <TableHead className="text-center">Tasmi&apos; Halqah</TableHead>
+                      <TableHead className="text-center">Input Evaluasi Pribadi</TableHead>
+                      <TableHead className="text-center">Tasmi&apos; sebagai Penguji</TableHead>
                       <TableHead className="text-center">Presensi</TableHead>
-                      <TableHead>Input Terakhir</TableHead>
+                      <TableHead>Aktivitas Pribadi Terakhir</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -1205,10 +1240,16 @@ return (
                           </span>
                         </TableCell>
                         <TableCell className="text-center tabular-nums font-semibold text-ink">
-                          {item.evaluasiCount}
+                          {item.halqahEvaluasiCount ?? "—"}
                         </TableCell>
                         <TableCell className="text-center tabular-nums font-semibold text-ink">
-                          {item.tasmiCount}
+                          {item.halqahTasmiCount ?? "—"}
+                        </TableCell>
+                        <TableCell className="text-center tabular-nums font-semibold text-ink">
+                          {item.personalAttributionAvailable ? item.evaluasiCount : "—"}
+                        </TableCell>
+                        <TableCell className="text-center tabular-nums font-semibold text-ink">
+                          {item.personalAttributionAvailable ? item.tasmiCount : "—"}
                         </TableCell>
                         <TableCell className="text-center">
                           <Badge variant={item.presensiBulanIni > 0 ? "success" : "neutral"}>
@@ -1221,7 +1262,7 @@ return (
                               {tanggalIndo(item.terakhirInput)}
                             </span>
                           ) : (
-                            <span>Belum ada</span>
+                            <span>{item.personalAttributionAvailable ? "Belum ada" : "Tidak dapat diatribusikan"}</span>
                           )}
                         </TableCell>
                       </TableRow>
@@ -1229,6 +1270,7 @@ return (
                   </TableBody>
                 </Table>
               )}
+              <p className="border-t border-line px-4 py-3 text-xs text-muted-foreground">Total halqah bukan total pribadi. Catatan lama dengan nama yang tidak cocok atau tidak unik tidak diklaim sebagai input pribadi.</p>
             </TabsContent>
           </Tabs>
         </CardContent>
@@ -1244,7 +1286,7 @@ return (
                 Santri Perlu Perhatian Khusus (Sedang / Recovery)
               </h2>
               <p className="text-xs text-muted-foreground">
-                Daftar santri yang belum tuntas target kurikulum ({santriPerluPerhatian.length} santri)
+                Daftar santri yang belum tuntas target kurikulum ({pagination?.perhatian.total ?? santriPerluPerhatian.length} santri)
               </p>
             </div>
           </div>
@@ -1267,7 +1309,7 @@ return (
                 <TableCell colSpan={5} className="py-12 text-center text-sm font-semibold text-slate-500">
                   <span className="flex items-center justify-center gap-2">
                     <Sparkles className="size-4 text-emerald-500" />
-                    Semua santri tuntas target 🎉
+                    Tidak ada catatan Sedang atau Recovery pada periode ini.
                   </span>
                 </TableCell>
               </TableRow>
@@ -1293,6 +1335,31 @@ return (
             )}
           </TableBody>
         </Table>
+        {renderPagination("perhatian")}
+      </Card>
+
+      <Card className="overflow-hidden border-line bg-card shadow-2xs">
+        <CardHeader className="border-b border-line">
+          <CardTitle>Santri Belum Dievaluasi ({stats.belumEvaluasi ?? 0})</CardTitle>
+          <CardDescription>Santri aktif tanpa catatan evaluasi pada periode yang dipilih.</CardDescription>
+        </CardHeader>
+        <Table>
+          <TableHeader>
+            <TableRow><TableHead>Nama / NIS</TableHead><TableHead>Halqah</TableHead><TableHead>Tingkat</TableHead></TableRow>
+          </TableHeader>
+          <TableBody>
+            {santriBelumEvaluasi.length ? santriBelumEvaluasi.map((student) => (
+              <TableRow key={student.nis}>
+                <TableCell>{student.nama} · {student.nis}</TableCell>
+                <TableCell>{student.halqah || "—"}</TableCell>
+                <TableCell>{student.tingkat}</TableCell>
+              </TableRow>
+            )) : (
+              <TableRow><TableCell colSpan={3} className="py-8 text-center text-muted-foreground">Tidak ada santri yang belum dievaluasi pada periode ini.</TableCell></TableRow>
+            )}
+          </TableBody>
+        </Table>
+        {renderPagination("belumEvaluasi")}
       </Card>
     </div>
     );

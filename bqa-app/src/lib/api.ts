@@ -84,6 +84,12 @@ export interface DashboardFilterQuery {
   halqah?: string;
 }
 
+export interface DashboardPage {
+  page: number;
+  total: number;
+  totalPages: number;
+}
+
 export interface DashboardFilterInfo {
   mode: "all" | "today" | "date" | "month" | "year";
   tanggal: string | null;
@@ -93,12 +99,19 @@ export interface DashboardFilterInfo {
   label: string;
   totalEvaluasiPeriode: number;
   totalTasmiPeriode: number;
+  attendanceDate?: string;
+  today?: string;
+  presensiLabel?: string;
 }
 
 export interface DashboardData {
   filterInfo?: DashboardFilterInfo;
+  halqahOptions?: string[];
+  pagination?: Record<"evaluasi" | "tasmi" | "presensi" | "perhatian" | "belumEvaluasi", DashboardPage>;
+  santriBelumEvaluasi?: Array<{ nis: string; nama: string; halqah: string; tingkat: number }>;
   stats: {
     totalSantri: number;
+    belumEvaluasi?: number;
     tuntas: number;
     sedang: number;
     recovery: number;
@@ -177,6 +190,9 @@ export interface DashboardData {
     halqah: string;
     totalSantri: number;
     evaluasiCount: number;
+    halqahEvaluasiCount?: number;
+    halqahTasmiCount?: number;
+    personalAttributionAvailable?: boolean;
     tuntasCount: number;
     perluPerhatianCount: number;
     tasmiCount: number;

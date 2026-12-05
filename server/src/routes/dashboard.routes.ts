@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { Router } from "express";
-import { and, asc, desc, eq, gte, inArray, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lt } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
 import {
@@ -23,9 +23,10 @@ import {
   parseEvaluasiNotes,
   resolveSantriHalqah,
 } from "../lib/santri-utils";
-import { requireAuth, scopeHalqah } from "../middleware/auth";
+import { requireAuth } from "../middleware/auth";
 import { validateQuery } from "../middleware/validate";
 import { getSettings, presensiDisplay } from "../lib/settings";
+import { hasHalqah } from "../lib/presensi-pilot";
 import { wibParts } from "../lib/wib";
 
 export const dashboardRouter = Router();
@@ -36,6 +37,11 @@ export const dashboardRouter = Router();
     bulan: z.coerce.number().int().min(1).max(12).optional(),
     tahun: z.coerce.number().int().min(2020).max(2040).optional(),
     halqah: z.string().optional(),
+    evaluasiPage: z.coerce.number().int().min(1).max(100_000).optional(),
+    tasmiPage: z.coerce.number().int().min(1).max(100_000).optional(),
+    presensiPage: z.coerce.number().int().min(1).max(100_000).optional(),
+    perhatianPage: z.coerce.number().int().min(1).max(100_000).optional(),
+    belumEvaluasiPage: z.coerce.number().int().min(1).max(100_000).optional(),
   });
 
   const NAMA_BULAN = [
@@ -73,12 +79,30 @@ export const dashboardRouter = Router();
     return String(val ?? "").trim().toLowerCase();
   }
 
+  function paginate<T>(rows: T[], requested = 1, pageSize = 20) {
+    const total = rows.length;
+    const totalPages = Math.max(1, Math.ceil(total / pageSize));
+    const page = Math.min(totalPages, requested);
+    return { data: rows.slice((page - 1) * pageSize, page * pageSize), page, totalPages, total };
+  }
+
   dashboardRouter.get("/", requireAuth, validateQuery(dashboardQuerySchema), (req, res) => {
     const query = (res.locals.query || req.query) as z.infer<typeof dashboardQuerySchema>;
-    const user = req.user!;
-    const userHalqah = scopeHalqah(user);
+    // Bind dashboard access to the current account, not a stale role or halqah in a session.
+    const user = db.select({
+      id: users.id, username: users.username, nama: users.nama, role: users.role,
+      halqah: users.halqah, status: users.status,
+    }).from(users).where(eq(users.id, req.user!.id)).get();
+    if (!user || user.status !== "Aktif") {
+      return res.status(403).json({ error: "Akun tidak aktif atau tidak ditemukan." });
+    }
+    const isSupervisor = user.role === "Admin" || user.role === "Kepsek";
+    if (!isSupervisor && (!["Ustadz", "Ustadzah"].includes(user.role) || !hasHalqah(user.halqah))) {
+      return res.status(403).json({ error: "Halqah akun belum diatur. Hubungi Admin untuk membuka Dashboard Overview." });
+    }
     const requestedHalqah = query.halqah && query.halqah !== "Semua Halqah" ? query.halqah : null;
-    const scopedHalqah = userHalqah ?? requestedHalqah;
+    const scopedHalqah = isSupervisor ? requestedHalqah : user.halqah;
+    res.set("Cache-Control", "no-store");
 
     const settings = getSettings();
     const now = wibParts();
@@ -195,6 +219,7 @@ export const dashboardRouter = Router();
     let tuntas = 0;
     let sedang = 0;
     let recovery = 0;
+    const belumEvaluasi: Array<{ nis: string; nama: string; halqah: string; tingkat: number }> = [];
     const perluPerhatian: Array<{
       nis: string;
       nama: string;
@@ -210,7 +235,10 @@ export const dashboardRouter = Router();
       const sIdKey = toLookupKey(santri.id);
       const sNisKey = toLookupKey(santri.nis);
       const latest = latestBySantri.get(sIdKey) || latestBySantri.get(sNisKey);
-      if (!latest) continue;
+      if (!latest) {
+        belumEvaluasi.push({ nis: santri.nis, nama: santri.nama, halqah: santri.resolvedHalqah, tingkat: santri.resolvedTingkatan });
+        continue;
+      }
       const status = normalizeStatusCapaian(latest.statusCapaian);
       if (status === "Tuntas") tuntas += 1;
       else if (status === "Sedang") sedang += 1;
@@ -304,100 +332,51 @@ export const dashboardRouter = Router();
         { name: "Belum Ujian", count: belumUjianCount },
       ];
 
-      const totalEvaluasiSantri = tuntas + sedang + recovery;
       const totalSantriCount = santriRows.length || 1;
       const persentaseCapaian = [
-        {
-          name: "Tuntas Target",
-          count: tuntas,
-          percent: Math.round((tuntas / (mode === "all" ? totalSantriCount : Math.max(1, totalEvaluasiSantri))) * 100),
-          color: "#10b981",
-        },
-        {
-          name: "Sedang Process",
-          count: sedang,
-          percent: Math.round((sedang / (mode === "all" ? totalSantriCount : Math.max(1, totalEvaluasiSantri))) * 100),
-          color: "#f59e0b",
-        },
-        {
-          name: "Recovery",
-          count: recovery,
-          percent: Math.round((recovery / (mode === "all" ? totalSantriCount : Math.max(1, totalEvaluasiSantri))) * 100),
-          color: "#ef4444",
-        },
-      ];
+        { name: "Tuntas Target", count: tuntas, color: "#10b981" },
+        { name: "Sedang Proses", count: sedang, color: "#f59e0b" },
+        { name: "Recovery", count: recovery, color: "#ef4444" },
+        { name: "Belum Dievaluasi", count: belumEvaluasi.length, color: "#94a3b8" },
+      ].map((item) => ({ ...item, percent: Math.round((item.count / totalSantriCount) * 100) }));
 
       const { current: presensiSession, message: bannerMessage } = presensiDisplay(now, settings);
 
-      const isSupervisor = user.role === "Admin" || user.role === "Kepsek";
-
-      // Attendance for the date (if in date mode, show that date; otherwise show today)
-      const attendanceDate = targetDate ?? today;
-      const absensiTodayAll = db
-        .select()
-        .from(absensiUstadz)
-        .where(eq(absensiUstadz.tanggal, attendanceDate))
-        .orderBy(desc(absensiUstadz.jam), desc(absensiUstadz.createdAt))
-        .all();
-
-      const absensiToday = isSupervisor
-        ? absensiTodayAll
-        : absensiTodayAll.filter((row) => row.username === user.username);
-
-      const hadirUsernames = new Set(
-        absensiTodayAll.filter((row) => row.status === "Hadir").map((row) => row.username)
-      );
-      const subuhHadir = absensiTodayAll.filter(
-        (row) => row.sesi === "Subuh" && row.status === "Hadir"
-      ).length;
-      const maghribHadir = absensiTodayAll.filter(
-        (row) => row.sesi === "Maghrib" && row.status === "Hadir"
-      ).length;
-
-      const ustadzAktif = db
-        .select({
-          id: users.id,
-          username: users.username,
-          nama: users.nama,
-          halqah: users.halqah,
-        })
+      const allAccounts = db
+        .select({ id: users.id, username: users.username, nama: users.nama, halqah: users.halqah, status: users.status, role: users.role })
         .from(users)
-        .where(and(eq(users.status, "Aktif"), inArray(users.role, ["Ustadz", "Ustadzah"])))
         .orderBy(asc(users.halqah), asc(users.nama))
         .all();
-
-      const absensiRecentRows = db
-        .select()
-        .from(absensiUstadz)
-        .where(isSupervisor ? undefined : eq(absensiUstadz.username, user.username))
-        .orderBy(desc(absensiUstadz.tanggal), desc(absensiUstadz.jam), desc(absensiUstadz.createdAt))
-        .limit(30)
-        .all();
-
-      // Monthly attendance recap calculation based on filter or current month
-      const activeYear = targetYear ?? currentYearNum;
-      const activeMonth = targetMonth ?? currentMonthNum;
-      const monthStart = `${activeYear}-${String(activeMonth).padStart(2, "0")}-01`;
-      const nextMonthStart =
-      activeMonth === 12
-        ? `${activeYear + 1}-01-01`
-        : `${activeYear}-${String(activeMonth + 1).padStart(2, "0")}-01`;
-      const bulanIniLabel = `${NAMA_BULAN[activeMonth - 1]} ${activeYear}`;
-
-      const absensiBulanIni = db
-        .select()
-        .from(absensiUstadz)
-        .where(
-          isSupervisor
-            ? and(gte(absensiUstadz.tanggal, monthStart), lt(absensiUstadz.tanggal, nextMonthStart))
-            : and(
-              eq(absensiUstadz.username, user.username),
-              gte(absensiUstadz.tanggal, monthStart),
-              lt(absensiUstadz.tanggal, nextMonthStart)
-            )
-        )
-        .orderBy(desc(absensiUstadz.tanggal), desc(absensiUstadz.jam), desc(absensiUstadz.createdAt))
-        .all();
+      const userRoster = allAccounts.filter(({ role }) => role === "Ustadz" || role === "Ustadzah");
+      const ustadzAktif = userRoster.filter((u) => u.status === "Aktif" && hasHalqah(u.halqah));
+      const rosterByUsername = new Map(userRoster.map((u) => [u.username, u]));
+      const inAttendanceScope = (row: typeof absensiUstadz.$inferSelect) => isSupervisor
+        ? !scopedHalqah || matchesHalqah(row.halqah || rosterByUsername.get(row.username)?.halqah || "", scopedHalqah)
+        : row.username === user.username;
+      const attendanceIdentity = isSupervisor ? undefined : eq(absensiUstadz.username, user.username);
+      const dateClause = (date: string) => and(attendanceIdentity, eq(absensiUstadz.tanggal, date));
+      const loadAttendance = (clause: ReturnType<typeof and>) => db.select().from(absensiUstadz)
+        .where(clause)
+        .orderBy(desc(absensiUstadz.tanggal), desc(absensiUstadz.jam), desc(absensiUstadz.createdAt), desc(absensiUstadz.id))
+        .all().filter(inAttendanceScope);
+      const rangeStart = monthPrefix ? `${monthPrefix}-01` : yearPrefix ? `${yearPrefix}01-01` : null;
+      const rangeEnd = monthPrefix
+        ? targetMonth === 12 ? `${targetYear + 1}-01-01` : `${targetYear}-${String(targetMonth + 1).padStart(2, "0")}-01`
+        : yearPrefix ? `${targetYear + 1}-01-01` : null;
+      const rekapRows = loadAttendance(targetDate ? dateClause(targetDate)
+        : rangeStart && rangeEnd
+          ? and(attendanceIdentity, gte(absensiUstadz.tanggal, rangeStart), lt(absensiUstadz.tanggal, rangeEnd))
+          : attendanceIdentity);
+      const attendanceDate = targetDate ?? today;
+      const absensiToday = targetDate === attendanceDate ? rekapRows : loadAttendance(dateClause(attendanceDate));
+      // The session cards are today's live schedule, independent of the historical period selector.
+      const liveAttendance = attendanceDate === today ? absensiToday : loadAttendance(dateClause(today));
+      const hadirUsernames = new Set(rekapRows.filter((row) => row.status === "Hadir").map((row) => row.username));
+      const totalHadirSlot = (rows: typeof rekapRows, sesi: string) => rows.filter((row) => row.sesi === sesi && row.status === "Hadir").length;
+      const subuhHadir = totalHadirSlot(rekapRows, "Subuh");
+      const maghribHadir = totalHadirSlot(rekapRows, "Maghrib");
+      const bulanIniLabel = mode === "all" ? "Semua Waktu" : filterLabel;
+      const attendancePage = paginate(rekapRows, query.presensiPage, 30);
 
       const rekapMap = new Map<
         string,
@@ -418,7 +397,7 @@ export const dashboardRouter = Router();
       >();
 
       const seedRekapUsers = isSupervisor
-        ? ustadzAktif
+        ? ustadzAktif.filter((u) => !scopedHalqah || matchesHalqah(u.halqah || "", scopedHalqah))
         : [
           {
             id: user.id,
@@ -445,7 +424,7 @@ export const dashboardRouter = Router();
         });
       }
 
-      for (const row of absensiBulanIni) {
+      for (const row of rekapRows) {
         let entry = rekapMap.get(row.username);
         if (!entry) {
           entry = {
@@ -574,7 +553,11 @@ export const dashboardRouter = Router();
         }))
         .sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
 
-      const evaluasiTerbaru = scopedEvaluasiRows.slice(0, 20).map((row) => {
+      const evalPage = paginate(scopedEvaluasiRows, query.evaluasiPage);
+      const examPage = paginate(filteredTasmi, query.tasmiPage);
+      const attentionPage = paginate(perluPerhatian, query.perhatianPage);
+      const unevaluatedPage = paginate(belumEvaluasi, query.belumEvaluasiPage);
+      const evaluasiTerbaru = evalPage.data.map((row) => {
         const santri = allSantriMap.get(toLookupKey(row.santriId));
         const statusCapaian = normalizeStatusCapaian(row.statusCapaian);
         const parsed = parseEvaluasiNotes(row.penyebab, statusCapaian);
@@ -593,7 +576,7 @@ export const dashboardRouter = Router();
         };
       });
 
-      const tasmiTerbaru = filteredTasmi.slice(0, 20).map((row) => {
+      const tasmiTerbaru = examPage.data.map((row) => {
         const santri = allSantriMap.get(toLookupKey(row.santriId));
         return {
           id: row.id,
@@ -611,12 +594,21 @@ export const dashboardRouter = Router();
       });
 
       const ustadzForSummary = isSupervisor
-        ? ustadzAktif
+        ? ustadzAktif.filter((u) => !scopedHalqah || matchesHalqah(u.halqah || "", scopedHalqah))
         : ustadzAktif.filter((u) => u.username === user.username);
+
+      // Historical records store display names, not immutable IDs.
+      // Count only exact, unique matches; never assign ambiguous records to both people.
+      const authorKey = (name: string | null | undefined) => name?.trim().toLowerCase().replace(/\s+/g, " ") ?? "";
+      const frequency = new Map<string, number>();
+      for (const candidate of allAccounts) {
+        const key = authorKey(candidate.nama);
+        if (key) frequency.set(key, (frequency.get(key) ?? 0) + 1);
+      }
 
       const rekapUstadz = ustadzForSummary.map((u) => {
         const uHalqah = resolveSantriHalqah({ halqah: u.halqah }) || "-";
-        const uNameLower = u.nama.trim().toLowerCase();
+        const uNameLower = authorKey(u.nama);
         const mySantri = santriRows.filter((s) => matchesHalqah(s.resolvedHalqah, uHalqah));
 
         let uTuntas = 0;
@@ -631,21 +623,13 @@ export const dashboardRouter = Router();
           else uPerhatian += 1;
         }
 
-        const myEval = scopedEvaluasiRows.filter((row) => {
-          const s = allSantriMap.get(toLookupKey(row.santriId));
-          return (
-            (s && matchesHalqah(s.resolvedHalqah, uHalqah)) ||
-            (row.createdBy ?? "").trim().toLowerCase() === uNameLower
-          );
-        });
-
-        const myTasmi = filteredTasmi.filter((row) => {
-          const s = allSantriMap.get(toLookupKey(row.santriId));
-          return (
-            (s && matchesHalqah(s.resolvedHalqah, uHalqah)) ||
-            (row.penguji ?? "").trim().toLowerCase() === uNameLower
-          );
-        });
+        const matchGroup = (row: { santriId: string }) => {
+          const student = allSantriMap.get(toLookupKey(row.santriId));
+          return !!student && !!u.halqah && matchesHalqah(student.resolvedHalqah, u.halqah);
+        };
+        const uniqueName = !!uNameLower && frequency.get(uNameLower) === 1;
+        const myEval = uniqueName ? scopedEvaluasiRows.filter((row) => authorKey(row.createdBy) === uNameLower) : [];
+        const myTasmi = uniqueName ? filteredTasmi.filter((row) => authorKey(row.penguji) === uNameLower) : [];
 
         let terakhirInput: string | null = null;
         for (const r of myEval) {
@@ -661,6 +645,9 @@ export const dashboardRouter = Router();
           halqah: uHalqah,
           totalSantri: mySantri.length,
           evaluasiCount: myEval.length,
+          halqahEvaluasiCount: scopedEvaluasiRows.filter(matchGroup).length,
+          halqahTasmiCount: filteredTasmi.filter(matchGroup).length,
+          personalAttributionAvailable: uniqueName,
           tuntasCount: uTuntas,
           perluPerhatianCount: uPerhatian,
           tasmiCount: myTasmi.length,
@@ -679,9 +666,18 @@ export const dashboardRouter = Router();
           label: filterLabel,
           totalEvaluasiPeriode: scopedEvaluasiRows.length,
           totalTasmiPeriode: filteredTasmi.length,
+          attendanceDate,
+          today,
+          presensiLabel: bulanIniLabel,
         },
+        halqahOptions: isSupervisor ? [...new Map(
+          [...allMasterSantri.map((student) => student.resolvedHalqah), ...userRoster.map((account) => account.halqah)]
+            .filter((label) => hasHalqah(label))
+            .map((label) => [normalizeHalqahKey(label), label.trim()])
+        ).values()].sort((a, b) => a.localeCompare(b, "id-ID", { numeric: true })) : undefined,
         stats: {
           totalSantri: santriRows.length,
+          belumEvaluasi: belumEvaluasi.length,
           tuntas,
           sedang,
           recovery,
@@ -689,7 +685,7 @@ export const dashboardRouter = Router();
           tasmiLulus,
           testedTasmiCount: testedCount,
           presensiHadir: hadirUsernames.size,
-          presensiTotal: ustadzAktif.length,
+          presensiTotal: rekapMap.size,
           presensiSubuh: subuhHadir,
           presensiMaghrib: maghribHadir,
         },
@@ -702,24 +698,32 @@ export const dashboardRouter = Router();
         },
         capaianHalqah,
         distribusiHalqah,
-        santriPerluPerhatian: perluPerhatian.slice(0, 20),
+        santriPerluPerhatian: attentionPage.data,
+        santriBelumEvaluasi: unevaluatedPage.data,
+        pagination: {
+          evaluasi: { page: evalPage.page, totalPages: evalPage.totalPages, total: evalPage.total },
+          tasmi: { page: examPage.page, totalPages: examPage.totalPages, total: examPage.total },
+          presensi: { page: attendancePage.page, totalPages: attendancePage.totalPages, total: attendancePage.total },
+          perhatian: { page: attentionPage.page, totalPages: attentionPage.totalPages, total: attentionPage.total },
+          belumEvaluasi: { page: unevaluatedPage.page, totalPages: unevaluatedPage.totalPages, total: unevaluatedPage.total },
+        },
         evaluasiTerbaru,
         tasmiTerbaru,
         rekapUstadz,
         presensiHariIni: absensiToday.map(mapPresensiItem),
-        presensiTerbaru: absensiRecentRows.map(mapPresensiItem),
+        presensiTerbaru: attendancePage.data.map(mapPresensiItem),
         rekapPresensiBulanIni,
         bulanIniLabel,
         sesi: {
           subuh: {
             mulai: settings.presensi_subuh_mulai,
             selesai: settings.presensi_subuh_selesai,
-            hadir: subuhHadir,
+            hadir: totalHadirSlot(liveAttendance, "Subuh"),
           },
           maghrib: {
             mulai: settings.presensi_maghrib_mulai,
             selesai: settings.presensi_maghrib_selesai,
-            hadir: maghribHadir,
+            hadir: totalHadirSlot(liveAttendance, "Maghrib"),
           },
         },
       });
