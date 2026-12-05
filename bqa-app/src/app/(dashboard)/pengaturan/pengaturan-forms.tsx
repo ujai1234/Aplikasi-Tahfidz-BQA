@@ -375,7 +375,7 @@ export function PresensiTimeForm() {
             </Field>
           </div>
           <p className="text-[11.5px] font-medium text-slate-500 mt-3 border-t pt-3">
-            Mulai 7 Desember WIB: Senin–Rabu dua sesi, Kamis dan Sabtu hanya Subuh, Ahad hanya Maghrib. Jumat khusus setoran dan tidak membuka presensi internal.
+            Mulai 5 Desember WIB: Senin–Rabu dua sesi, Kamis dan Sabtu hanya Subuh, Ahad hanya Maghrib. Jumat khusus setoran dan tidak membuka presensi internal.
           </p>
           <SaveButton label="Simpan Waktu Presensi" saving={saving} />
         </form>

@@ -19,7 +19,9 @@ test("jadwal pilot memakai jam yang dikonfigurasi dan hanya membuka slot yang sa
 });
 
 test("honor dihitung per kehadiran dibayar, bukan per jumlah presensi", () => {
-  assert.equal(attendanceHonor("2026-12-06", "Maghrib", "Hadir", false), 40_000);
+  assert.equal(attendanceHonor("2026-12-04", "Maghrib", "Hadir", false), 40_000);
+  assert.equal(attendanceHonor("2026-12-05", "Subuh", "Hadir", true), 0);
+  assert.equal(attendanceHonor("2026-12-06", "Maghrib", "Hadir", true), 0);
   assert.equal(attendanceHonor("2026-12-07", "Subuh", "Hadir", true), 20_000);
   assert.equal(attendanceHonor("2026-12-07", "Maghrib", "Hadir", true), 20_000);
   assert.equal(attendanceHonor("2026-12-07", "Subuh", "Hadir", false), 0);
@@ -50,8 +52,8 @@ test("rekap API HRIS tetap kompatibel dan mempertahankan honor sebelum pilot", a
     ["2026-12-08", "Subuh", "Hadir", null],
     ["2026-12-09", "Subuh", "Izin", "Halqah Fiktif"],
     ["2026-12-11", "Subuh", "Hadir", "Halqah Fiktif"],
-    ["2026-12-12", "Subuh", "Hadir", "Halqah Fiktif"],
-    ["2026-12-13", "Maghrib", "Hadir", "Halqah Fiktif"],
+    ["2026-12-05", "Subuh", "Hadir", "Halqah Fiktif"],
+    ["2026-12-06", "Maghrib", "Hadir", "Halqah Fiktif"],
   ] as const;
   db.insert(absensiUstadz).values(fixtures.map(([tanggal, sesi, status, halqah]) => ({
     tanggal, sesi, status, halqah, jam: "04:30", username: "pengawas-fiktif",
@@ -79,7 +81,7 @@ test("rekap API HRIS tetap kompatibel dan mempertahankan honor sebelum pilot", a
   setSetting("gps_longitude", "0");
   const token = (id: number, role: "Admin" | "Ustadz") =>
     signToken({ id, username: "uji", nama: "Fiktif", role, halqah: null });
-  t.mock.method(Date, "now", () => Date.parse("2026-12-11T22:00:00Z")); // Sabtu 05.00 WIB
+  t.mock.method(Date, "now", () => Date.parse("2026-12-04T22:00:00Z")); // Sabtu 05.00 WIB
   const post = (route: string, auth: string, body: object) =>
     fetch(`http://127.0.0.1:${address.port}/api/absensi/${route}`, {
       method: "POST",

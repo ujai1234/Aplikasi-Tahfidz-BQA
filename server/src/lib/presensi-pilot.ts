@@ -1,6 +1,6 @@
 import { isWithinWindow } from "./wib";
 
-export const PILOT_FROM = "2026-12-07"; // Tanggal kalender WIB
+export const PILOT_FROM = "2026-12-05"; // Tanggal kalender WIB
 export const LEGACY_RATE = 40_000;
 export const PILOT_RATE = 20_000;
 
