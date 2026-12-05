@@ -20,58 +20,71 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Pagination } from "@/components/ui/pagination";
 import {
   FilterBar,
   FilterDate,
-  FilterSearch,
 } from "@/components/ui/filter-bar";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { Button } from "@/components/ui/button";
 import { Download } from "lucide-react";
 import { OverrideForm, PresensiCard } from "./absensi-actions";
 import { useAuth } from "@/components/providers/auth-provider";
-import { api } from "@/lib/api";
+import { api, errorMessage, type AttendanceFilters, type PresensiStatus, type Sesi } from "@/lib/api";
+import { attendanceExcelRow, downloadExcel } from "@/lib/export-excel";
+import { toast } from "sonner";
 import { presensiVariant } from "@/lib/utils";
 import { tanggalIndo } from "@/lib/user-utils";
 
 export function AbsensiClient() {
   const { user, isAdmin, isKepsek } = useAuth();
+  const supervisor = isAdmin || isKepsek;
   const [tanggal, setTanggal] = useState("");
-  const [sesi, setSesi] = useState("");
-  const [status, setStatus] = useState("");
+  const [sesi, setSesi] = useState("Semua Sesi");
+  const [status, setStatus] = useState("Semua Status");
+  const [halqah, setHalqah] = useState("Semua Halqah");
+  const [page, setPage] = useState(1);
+  const [exporting, setExporting] = useState(false);
+  const limit = 25;
+  const filters: AttendanceFilters = {
+    tanggal: tanggal || undefined,
+    sesi: sesi === "Semua Sesi" ? undefined : sesi as Sesi,
+    status: status === "Semua Status" ? undefined : status as PresensiStatus,
+    halqah: supervisor && halqah !== "Semua Halqah" ? halqah : undefined,
+  };
 
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: ["absensi", "list", { tanggal, sesi, status }],
-    queryFn: () =>
-      api.absensi.list({
-        tanggal: tanggal || undefined,
-        sesi: sesi === "" || sesi === "Semua Sesi" ? undefined : sesi,
-        status: status === "" || status === "Semua Status" ? undefined : status,
-      }),
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
+    queryKey: ["absensi", "list", user?.id, user?.role, filters, page],
+    enabled: !!user,
+    queryFn: () => api.absensi.list({ ...filters, page, limit }),
   });
-
   const rows = data?.data ?? [];
+  const total = data?.total ?? 0;
+  const current = data?.page ?? page;
+  const pages = data?.pages ?? 1;
+  const halqahOptions = ["Semua Halqah", ...(data?.halqahOptions ?? [])];
+  if (!halqahOptions.includes(halqah)) halqahOptions.push(halqah);
+  function change(set: (value: string) => void, value: string) {
+    set(value);
+    setPage(1);
+  }
+  function reset() {
+    setTanggal(""); setSesi("Semua Sesi"); setStatus("Semua Status");
+    setHalqah("Semua Halqah"); setPage(1);
+  }
 
-  function downloadAttendance() {
-    const records = [
-      ["Tanggal", "Jam", "Nama", "Halqah", "Sesi", "Status", "Jarak (m)", "Validasi", "Keterangan"],
-      ...rows.map((row) => [
-        row.tanggal, row.jam, row.nama, row.halqah, row.sesi, row.status,
-        row.jarakMeter, row.lokasiValidasi ? "Valid" : "", row.keterangan,
-      ]),
-    ];
-    const csv = records.map((record) => record.map((value) => {
-      const text = String(value ?? "");
-      const safe = /^[\s]*[=+\-@]/.test(text) ? "'" + text : text;
-      return '"' + safe.replaceAll('"', '""') + '"';
-    }).join(",")).join("\r\n");
-    const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = "riwayat-presensi.csv";
-    anchor.click();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  async function downloadAttendance() {
+    if (exporting || !total || isError || isFetching) return;
+    setExporting(true);
+    try {
+      const { data: all } = await api.absensi.export(filters);
+      if (!all.length) { toast.info("Tidak ada catatan untuk diekspor."); return; }
+      await downloadExcel("Riwayat Presensi", `riwayat-presensi-${tanggal || "semua-tanggal"}`, all.map(attendanceExcelRow));
+      toast.success(`${all.length} catatan diekspor ke Excel.`);
+    } catch (error) {
+      toast.error(errorMessage(error));
+    } finally {
+      setExporting(false);
+    }
   }
 
   return (
@@ -109,9 +122,9 @@ export function AbsensiClient() {
               : "Riwayat presensi pribadi Anda"}
           </CardDescription>
           <CardAction>
-            <Button type="button" variant="outline" onClick={downloadAttendance} disabled={!rows.length || isError}>
+            <Button type="button" variant="outline" onClick={() => void downloadAttendance()} disabled={!total || isError || isFetching || exporting}>
               <Download className="size-4" />
-              Ekspor CSV
+              {exporting ? "Menyiapkan Excel…" : "Ekspor Excel"}
             </Button>
           </CardAction>
         </CardHeader>
@@ -119,18 +132,25 @@ export function AbsensiClient() {
           <FilterDate
             label="Filter tanggal"
             value={tanggal}
-            onValueChange={setTanggal}
+            onValueChange={value => change(setTanggal, value)}
           />
           <FilterSelect
             label="Filter sesi"
             options={["Semua Sesi", "Subuh", "Maghrib"]}
-            onValueChange={setSesi}
+            value={sesi}
+            onValueChange={value => change(setSesi, value)}
           />
           <FilterSelect
             label="Filter status"
             options={["Semua Status", "Hadir", "Izin", "Sakit"]}
-            onValueChange={setStatus}
+            value={status}
+            onValueChange={value => change(setStatus, value)}
           />
+          {supervisor && <FilterSelect label="Filter halqah" options={halqahOptions}
+            value={halqah} onValueChange={value => change(setHalqah, value)} />}
+          <Button type="button" variant="ghost" onClick={reset} disabled={!Object.values(filters).some(Boolean)}>
+            Reset filter
+          </Button>
         </FilterBar>
         <Table>
           <TableHeader>
@@ -209,7 +229,20 @@ export function AbsensiClient() {
             )}
           </TableBody>
         </Table>
-        <Pagination info={`Menampilkan ${rows.length} catatan presensi`} />
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line px-5 py-3.5 text-sm">
+          <span aria-live="polite" className="text-muted-foreground">
+            {isLoading ? "Memuat riwayat…" : isError ? "Riwayat tidak tersedia" : total
+              ? `Menampilkan ${(current - 1) * limit + 1}–${(current - 1) * limit + rows.length} dari ${total} catatan`
+              : "0 catatan presensi"}
+          </span>
+          {pages > 1 && <nav aria-label="Halaman riwayat presensi" className="flex items-center gap-2">
+            <Button type="button" size="sm" variant="outline" disabled={current <= 1 || isFetching}
+              onClick={() => setPage(current - 1)}>Sebelumnya</Button>
+            <span>{current} / {pages}</span>
+            <Button type="button" size="sm" variant="outline" disabled={current >= pages || isFetching}
+              onClick={() => setPage(current + 1)}>Berikutnya</Button>
+          </nav>}
+        </div>
       </Card>
     </>
   );

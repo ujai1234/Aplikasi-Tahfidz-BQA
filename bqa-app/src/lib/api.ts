@@ -59,6 +59,17 @@ export interface Absensi {
   createdBy: string;
 }
 
+export type AttendanceFilters = {
+  tanggal?: string;
+  dari?: string;
+  sampai?: string;
+  sesi?: Sesi;
+  status?: PresensiStatus;
+  halqah?: string;
+};
+export type AttendanceExportRow = Pick<Absensi, "tanggal" | "jam" | "nama" | "halqah" | "sesi" |
+  "status" | "jarakMeter" | "lokasiValidasi" | "keterangan" | "isAdminOverride">;
+
 export interface Tasmi {
   id: string;
   tanggal: string;
@@ -545,15 +556,13 @@ export const api = {
     status() {
       return request<AbsensiStatus>("/absensi/status");
     },
-    list(
-      query: {
-        tanggal?: string;
-        sesi?: string;
-        status?: string;
-        limit?: number;
-      } = {}
-    ) {
-      return request<{ total: number; data: Absensi[] }>(`/absensi${qs(query)}`);
+    list(query: AttendanceFilters & { limit?: number; page?: number } = {}) {
+      return request<{ total: number; data: Absensi[]; page: number; pages: number; halqahOptions: string[] }>(
+        `/absensi${qs(query)}`
+      );
+    },
+    export(query: AttendanceFilters = {}) {
+      return request<{ total: number; data: AttendanceExportRow[] }>(`/absensi/export${qs(query)}`);
     },
     presensi(latitude: number, longitude: number, keterangan?: string, accuracy?: number | null) {
       return request<{ absensi: Absensi; pesan: string }>("/absensi/presensi", {

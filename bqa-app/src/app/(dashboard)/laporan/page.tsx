@@ -38,7 +38,7 @@ function ReportCard({
   title: string;
   kind: "santri" | "tasmi" | "evaluasi" | "presensi";
   description: string;
-  children: React.ReactNode;
+  children?: React.ReactNode;
 }) {
   return (
     <Card className="h-full">
@@ -59,8 +59,10 @@ function ReportCard({
             <p className="text-xs font-medium text-muted-foreground">{description}</p>
           </div>
         </div>
-        <div className="grid content-start gap-3.5">{children}</div>
-        <ReportActions title={title} kind={kind} />
+        {kind === "presensi" ? <ReportActions title={title} kind={kind} /> : <>
+          <div className="grid content-start gap-3.5">{children}</div>
+          <ReportActions title={title} kind={kind} />
+        </>}
       </CardContent>
     </Card>
   );
@@ -76,7 +78,7 @@ export default function LaporanPage() {
 
       <Banner tone="info" icon={ChartPie}>
         <b>Pusat laporan.</b> Atur filter terlebih dahulu, lalu cetak sebagai PDF atau
-        export ke Excel. Kepala Pesantren memiliki akses <b>view-only</b> ke seluruh
+        ekspor ke Excel. Kepala Pesantren memiliki akses <b>view-only</b> ke seluruh
         laporan.
       </Banner>
 
@@ -220,30 +222,7 @@ export default function LaporanPage() {
           title="Laporan Presensi Ustadz"
           kind="presensi"
           description="Rekap kehadiran, izin & sakit"
-        >
-          <div className="grid gap-3.5 sm:grid-cols-2">
-            <Field label="Tanggal Awal">
-              <Input type="date" defaultValue="2026-08-01" className="w-full" />
-            </Field>
-            <Field label="Tanggal Akhir">
-              <Input type="date" defaultValue="2026-08-25" className="w-full" />
-            </Field>
-          </div>
-          <Field label="Sesi">
-            <FilterSelect
-              label="Sesi laporan presensi"
-              options={["Semua Sesi", "Subuh", "Maghrib"]}
-              className="w-full"
-            />
-          </Field>
-          <Field label="Status">
-            <FilterSelect
-              label="Status laporan presensi"
-              options={["Semua Status", "Hadir", "Izin", "Sakit"]}
-              className="w-full"
-            />
-          </Field>
-        </ReportCard>
+        />
       </div>
     </>
   );

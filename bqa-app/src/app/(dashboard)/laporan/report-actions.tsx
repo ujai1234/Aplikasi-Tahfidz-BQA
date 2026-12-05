@@ -1,12 +1,15 @@
 "use client";
 
+import { useState } from "react";
 import { Printer } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
   api,
   errorMessage,
-  type Absensi,
+  type AttendanceFilters,
+  type PresensiStatus,
+  type Sesi,
   type Evaluasi,
   type Santri,
   type Tasmi,
@@ -14,19 +17,18 @@ import {
 
 type Kind = "santri" | "tasmi" | "evaluasi" | "presensi";
 
-function toCsv(rows: Array<Record<string, unknown>>): string {
-  if (rows.length === 0) return "";
-  const headers = Object.keys(rows[0]!);
-  const escape = (v: unknown) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  return [
-    headers.join(";"),
-    ...rows.map((row) => headers.map((h) => escape(row[h])).join(";")),
-  ].join("\n");
+import { attendanceExcelRow, downloadExcel, type ExcelValue } from "@/lib/export-excel";
+import { FilterSelect } from "@/components/ui/filter-select";
+import { Input } from "@/components/ui/input";
+
+function htmlText(value: unknown) {
+  return String(value ?? "").replace(/[&<>"']/g, char =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
 }
 
 async function fetchData(
-  kind: Kind
-): Promise<Array<Record<string, unknown>>> {
+  kind: Kind, filters: AttendanceFilters
+): Promise<Array<Record<string, ExcelValue>>> {
   switch (kind) {
     case "santri": {
       const res = await api.santri.list();
@@ -69,52 +71,47 @@ async function fetchData(
       }));
     }
     case "presensi": {
-      const res = await api.absensi.list({ limit: 200 });
-      return res.data.map((a: Absensi) => ({
-        Tanggal: a.tanggal,
-        Jam: a.jam,
-        Nama: a.nama,
-        Halqah: a.halqah ?? "",
-        Sesi: a.sesi,
-        Status: a.status,
-        Jarak: a.jarakMeter != null ? `${a.jarakMeter} m` : "",
-        Validasi: a.lokasiValidasi ? "Valid" : "",
-        Keterangan: a.keterangan ?? "",
-        Override: a.isAdminOverride ? "Ya" : "",
-      }));
+      const res = await api.absensi.export(filters);
+      return res.data.map(attendanceExcelRow);
     }
   }
 }
 
 export function ReportActions({ title, kind }: { title: string; kind: Kind }) {
-  const exportCsv = async () => {
-    // Open a blank window synchronously for iOS Safari bypass (optional for CSV, but safe)
-    // Actually for CSV, appending to DOM is usually enough. Let's just append.
+  const [dari, setDari] = useState("");
+  const [sampai, setSampai] = useState("");
+  const [sesi, setSesi] = useState("Semua Sesi");
+  const [status, setStatus] = useState("Semua Status");
+  const [busy, setBusy] = useState(false);
+  const invalid = kind === "presensi" && !!dari && !!sampai && dari > sampai;
+  const filters: AttendanceFilters = kind === "presensi" ? {
+    dari: dari || undefined,
+    sampai: sampai || undefined,
+    sesi: sesi === "Semua Sesi" ? undefined : sesi as Sesi,
+    status: status === "Semua Status" ? undefined : status as PresensiStatus,
+  } : {};
+
+  const exportData = async () => {
+    if (busy || invalid) return;
+    setBusy(true);
     try {
-      toast.info(`Menyiapkan laporan "${title}"…`);
-      const rows = await fetchData(kind);
+      const rows = await fetchData(kind, filters);
       if (rows.length === 0) {
         toast.warning("Tidak ada data untuk diekspor");
         return;
       }
-      const csv = "\uFEFF" + toCsv(rows);
-      const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `laporan-${kind}-${new Date().toISOString().slice(0, 10)}.csv`;
-      a.style.display = 'none';
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
+      const day = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Jakarta" }).format(new Date());
+      await downloadExcel(title, `laporan-${kind}-${day}`, rows);
       toast.success(`Laporan "${title}" berhasil diekspor (${rows.length} baris)`);
     } catch (err) {
       toast.error(errorMessage(err));
+    } finally {
+      setBusy(false);
     }
   };
 
   const cetakPdf = () => {
+    if (invalid) return;
     // Safari iOS requires window.open to be synchronous with the user interaction.
     // So we open it BEFORE the async fetchData.
     let win: Window | null = null;
@@ -130,7 +127,7 @@ export function ReportActions({ title, kind }: { title: string; kind: Kind }) {
       (async () => {
         try {
           toast.info(`Membuka pratinjau cetak "${title}"…`);
-          const rows = await fetchData(kind);
+          const rows = await fetchData(kind, filters);
           
           if (rows.length === 0) {
             toast.warning("Tidak ada data untuk dicetak");
@@ -142,7 +139,7 @@ export function ReportActions({ title, kind }: { title: string; kind: Kind }) {
           // Overwrite the loading text
           if (win) {
             win.document.open();
-            win.document.write(`<html dir="ltr"><head><title>${title}</title>
+            win.document.write(`<html dir="ltr"><head><title>${htmlText(title)}</title>
               <style>
                 body{font-family:system-ui,sans-serif;padding:24px}
                 h1{font-size:18px;margin-bottom:4px}
@@ -151,14 +148,14 @@ export function ReportActions({ title, kind }: { title: string; kind: Kind }) {
                 th,td{border:1px solid #ccc;padding:5px 8px;text-align:left}
                 th{background:#f0f4f2}
               </style></head><body>
-              <h1>${title}</h1>
+              <h1>${htmlText(title)}</h1>
               <p>Pesantren Baitul Qur'an Al-Ikhwan · Dicetak ${new Date().toLocaleString("id-ID")}</p>
               <table><thead><tr>${headers
-                .map((h) => `<th>${h}</th>`)
+                .map((h) => `<th>${htmlText(h)}</th>`)
                 .join("")}</tr></thead><tbody>${rows
               .map(
                 (row) =>
-                  `<tr>${headers.map((h) => `<td>${String(row[h] ?? "")}</td>`).join("")}</tr>`
+                  `<tr>${headers.map((h) => `<td>${htmlText(row[h])}</td>`).join("")}</tr>`
               )
               .join("")}</tbody></table>
               <script>window.onload=()=>window.print()</script>
@@ -177,14 +174,29 @@ export function ReportActions({ title, kind }: { title: string; kind: Kind }) {
   };
 
   return (
-    <div className="mt-4 flex gap-2.5">
-      <Button variant="outline" className="flex-1" onClick={exportCsv}>
-        Excel
-      </Button>
-      <Button className="flex-1" onClick={cetakPdf}>
-        <Printer className="size-4" strokeWidth={2} />
-        Cetak PDF
-      </Button>
-    </div>
+    <>
+      {kind === "presensi" && <div className="grid gap-3">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="text-sm">Tanggal awal <Input type="date" value={dari}
+            onChange={event => setDari(event.target.value)} /></label>
+          <label className="text-sm">Tanggal akhir <Input type="date" value={sampai}
+            onChange={event => setSampai(event.target.value)} /></label>
+        </div>
+        <FilterSelect label="Sesi laporan presensi" options={["Semua Sesi", "Subuh", "Maghrib"]}
+          className="w-full" value={sesi} onValueChange={setSesi} />
+        <FilterSelect label="Status laporan presensi" options={["Semua Status", "Hadir", "Izin", "Sakit"]}
+          className="w-full" value={status} onValueChange={setStatus} />
+        {invalid && <p role="alert" className="text-sm text-destructive">Tanggal awal tidak boleh setelah tanggal akhir.</p>}
+      </div>}
+      <div className="mt-4 flex gap-2.5">
+        <Button type="button" variant="outline" className="flex-1" onClick={() => void exportData()} disabled={busy || invalid}>
+          {busy ? "Menyiapkan Excel…" : "Ekspor Excel"}
+        </Button>
+        <Button type="button" className="flex-1" onClick={cetakPdf} disabled={invalid}>
+          <Printer className="size-4" strokeWidth={2} />
+          Cetak PDF
+        </Button>
+      </div>
+    </>
   );
 }

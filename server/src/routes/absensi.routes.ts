@@ -1,13 +1,13 @@
 // @ts-nocheck
 import { PILOT_FROM, hasHalqah, pilotDuty } from "../lib/presensi-pilot";
 import { Router } from "express";
-import { and, desc, eq } from "drizzle-orm";
+import { and, count, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
 import { absensiUstadz, users } from "../db/schema";
 import { writeAudit } from "../lib/audit";
 import { HttpError } from "../lib/errors";
-import { requireAdmin, requireAuth, requireWrite, scopeHalqah } from "../middleware/auth";
+import { requireAdmin, requireAuth, requireWrite, requireRoles } from "../middleware/auth";
 import { validateBody, validateQuery } from "../middleware/validate";
 import {
   getSettings,
@@ -19,12 +19,22 @@ import { wibParts } from "../lib/wib";
 
 export const absensiRouter = Router();
 
-const listQuerySchema = z.object({
-  tanggal: z.string().optional(),
+const isoDate = z.string().date("Tanggal harus valid (YYYY-MM-DD)");
+const historyFilters = z.object({
+  tanggal: isoDate.optional(),
+  dari: isoDate.optional(),
+  sampai: isoDate.optional(),
   sesi: z.enum(["Subuh", "Maghrib"]).optional(),
   status: z.enum(["Hadir", "Izin", "Sakit"]).optional(),
-  limit: z.coerce.number().int().min(1).max(200).default(100),
+  halqah: z.string().trim().min(1).max(120).optional(),
 });
+const checkRange = ({ dari, sampai }: z.infer<typeof historyFilters>) => !dari || !sampai || dari <= sampai;
+const rangeError = { message: "Tanggal awal tidak boleh setelah tanggal akhir", path: ["sampai"] };
+const exportQuerySchema = historyFilters.refine(checkRange, rangeError);
+const listQuerySchema = historyFilters.extend({
+  page: z.coerce.number().int().min(1).max(Number.MAX_SAFE_INTEGER).default(1),
+  limit: z.coerce.number().int().min(1).max(200).default(100),
+}).refine(checkRange, rangeError);
 
 const presensiSchema = z.object({
   latitude: z.coerce.number().min(-90).max(90),
@@ -123,30 +133,50 @@ absensiRouter.get("/status", (req, res) => {
   });
 });
 
-absensiRouter.get("/", validateQuery(listQuerySchema), (req, res) => {
-  const { tanggal, sesi, status, limit } = res.locals.query as z.infer<
-    typeof listQuerySchema
-  >;
-  const scopedHalqah = scopeHalqah(req.user!);
-
-  const filters = [];
-  if (req.user!.role === "Ustadz" || req.user!.role === "Ustadzah") {
-    filters.push(eq(absensiUstadz.username, req.user!.username));
-  } else if (scopedHalqah) {
-    filters.push(eq(absensiUstadz.halqah, scopedHalqah));
+function attendanceWhere(user: NonNullable<import("express").Request["user"]>, query: z.infer<typeof historyFilters>) {
+  const predicates = [];
+  if (user.role === "Ustadz" || user.role === "Ustadzah") {
+    predicates.push(eq(absensiUstadz.username, user.username));
   }
-  if (tanggal) filters.push(eq(absensiUstadz.tanggal, tanggal));
-  if (sesi) filters.push(eq(absensiUstadz.sesi, sesi));
-  if (status) filters.push(eq(absensiUstadz.status, status));
+  if (query.halqah) predicates.push(eq(sql<string>`trim(${absensiUstadz.halqah})`, query.halqah));
+  if (query.tanggal) predicates.push(eq(absensiUstadz.tanggal, query.tanggal));
+  if (query.dari) predicates.push(gte(absensiUstadz.tanggal, query.dari));
+  if (query.sampai) predicates.push(lte(absensiUstadz.tanggal, query.sampai));
+  if (query.sesi) predicates.push(eq(absensiUstadz.sesi, query.sesi));
+  if (query.status) predicates.push(eq(absensiUstadz.status, query.status));
+  return and(...predicates);
+}
 
-  const rows = db
-    .select()
-    .from(absensiUstadz)
-    .where(filters.length ? and(...filters) : undefined)
-    .orderBy(desc(absensiUstadz.tanggal), desc(absensiUstadz.jam), desc(absensiUstadz.createdAt))
-    .limit(limit)
-    .all();
+const attendanceRoles = requireRoles("Admin", "Kepsek", "Ustadz", "Ustadzah");
+const historyOrder = [desc(absensiUstadz.tanggal), desc(absensiUstadz.jam), desc(absensiUstadz.createdAt), desc(absensiUstadz.id)];
 
+absensiRouter.get("/", attendanceRoles, validateQuery(listQuerySchema), (req, res) => {
+  const query = res.locals.query as z.infer<typeof listQuerySchema>;
+  const where = attendanceWhere(req.user!, query);
+  const total = db.select({ total: count() }).from(absensiUstadz).where(where).get()?.total ?? 0;
+  const pages = Math.max(1, Math.ceil(total / query.limit));
+  const page = Math.min(query.page, pages);
+  const rows = db.select().from(absensiUstadz).where(where).orderBy(...historyOrder)
+    .limit(query.limit).offset((page - 1) * query.limit).all();
+
+  const staffView = req.user!.role === "Admin" || req.user!.role === "Kepsek";
+  const halqahOptions = staffView
+    ? db.selectDistinct({ halqah: sql<string | null>`trim(${absensiUstadz.halqah})` }).from(absensiUstadz)
+      .orderBy(absensiUstadz.halqah).all().flatMap(r => r.halqah?.trim() ? [r.halqah] : [])
+    : [];
+  res.set("Cache-Control", "no-store");
+  res.json({ total, page, pages, halqahOptions, data: rows });
+});
+
+absensiRouter.get("/export", attendanceRoles, validateQuery(exportQuerySchema), (req, res) => {
+  const where = attendanceWhere(req.user!, res.locals.query as z.infer<typeof historyFilters>);
+  const rows = db.select({
+    tanggal: absensiUstadz.tanggal, jam: absensiUstadz.jam, nama: absensiUstadz.nama,
+    halqah: absensiUstadz.halqah, sesi: absensiUstadz.sesi, status: absensiUstadz.status,
+    jarakMeter: absensiUstadz.jarakMeter, lokasiValidasi: absensiUstadz.lokasiValidasi,
+    keterangan: absensiUstadz.keterangan, isAdminOverride: absensiUstadz.isAdminOverride,
+  }).from(absensiUstadz).where(where).orderBy(...historyOrder).all();
+  res.set("Cache-Control", "no-store");
   res.json({ total: rows.length, data: rows });
 });
 
