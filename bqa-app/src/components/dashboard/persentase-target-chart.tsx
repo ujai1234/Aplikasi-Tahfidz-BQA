@@ -1,4 +1,5 @@
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CompositionPie } from "./composition-pie";
 import { MetricBars } from "./metric-bars";
 import { LinkMore } from "@/components/ui/link-more";
 
@@ -22,12 +23,15 @@ export function PersentaseTargetChart({
       <CardContent className="space-y-4">
         {totalSantri === 0 ? <p className="text-sm text-muted-foreground">Tidak ada santri aktif dalam pilihan ini.</p> : (
           <>
-            <p className="text-sm font-semibold text-ink">{evaluated} dari {totalSantri} santri sudah dievaluasi</p>
+            <CompositionPie title="Cakupan evaluasi" denominator={`Dari ${totalSantri.toLocaleString("id-ID")} santri aktif dalam pilihan ini.`}
+              primary={{ label: "Sudah dievaluasi", count: evaluated }}
+              remainder={{ label: "Belum dievaluasi", count: totalSantri - evaluated }} />
+            <p className="border-t border-line pt-3 text-sm font-semibold">Perbandingan status evaluasi</p>
             <MetricBars total={totalSantri} endpoint={String(totalSantri)}
               items={data.map(item => ({
                 ...item,
-                color: item.name === "Belum Dievaluasi" ? "bg-slate-600 dark:bg-slate-400" :
-                  item.name === "Recovery" || item.name === "Perlu Verifikasi" ? "bg-amber-700 dark:bg-amber-500" : "bg-emerald-700 dark:bg-emerald-500",
+                color: item.name === "Belum dievaluasi" ? "bg-slate-600 dark:bg-slate-400" :
+                  item.name === "Recovery" || item.name === "Status perlu verifikasi" ? "bg-amber-700 dark:bg-amber-500" : "bg-emerald-700 dark:bg-emerald-500",
               }))} />
             {missing > 0 && <p className="text-xs text-muted-foreground">{missing} santri belum memiliki catatan pada periode ini. Cek tindak lanjut di bawah.</p>}
           </>

@@ -787,12 +787,12 @@ return (
           Perlu cek data: {data.filterInfo?.evaluasiTanpaSantri ?? 0} evaluasi dan {data.filterInfo?.tasmiTanpaSantri ?? 0} Tasmi’ belum terhubung ke data santri, sehingga tidak masuk grafik.
         </p>
       )}
+      <TrenPekananChart weeks={data.weeklyTrend} />
+
       <section aria-label="Ringkasan pembelajaran Tahfidz" className="grid items-stretch gap-5 lg:grid-cols-2">
         <PersentaseTargetChart data={persentaseCapaian} evaluated={stats.evaluatedCount ?? stats.totalSantri - (stats.belumEvaluasi ?? 0)} totalSantri={stats.totalSantri} />
-        <RekapTasmiChart data={rekapPredikat} tested={stats.testedTasmiCount ?? 0} passed={stats.tasmiLulus ?? 0} results={stats.tasmiWithValidResult ?? stats.testedTasmiCount ?? 0} needsReview={stats.tasmiPerluVerifikasi ?? 0} />
+        <RekapTasmiChart data={rekapPredikat} tested={stats.testedTasmiCount ?? 0} passed={stats.tasmiLulus ?? 0} results={stats.tasmiWithValidResult ?? 0} needsReview={stats.tasmiPerluVerifikasi ?? 0} />
       </section>
-
-      <TrenPekananChart weeks={data.weeklyTrend} />
 
       {/* Presensi Ustadz Summary & Sesi Strip */}
       <div className="grid gap-3.5 md:grid-cols-3">

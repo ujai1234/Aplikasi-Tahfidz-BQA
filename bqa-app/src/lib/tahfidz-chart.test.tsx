@@ -3,6 +3,9 @@ import { test } from "node:test";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { TrenPekananChart } from "../components/dashboard/tren-pekanan-chart";
+import { CompositionPie } from "../components/dashboard/composition-pie";
+import { PersentaseTargetChart } from "../components/dashboard/persentase-target-chart";
+import { RekapTasmiChart } from "../components/dashboard/rekap-tasmi-chart";
 import { MetricBars } from "../components/dashboard/metric-bars";
 import { countScale, trendChartModel } from "./tahfidz-chart";
 import type { DashboardTrendWeek } from "./api";
@@ -34,4 +37,39 @@ test("category bars share one zero-based scale and keep real zero visible",()=>{
  assert.match(html,/width:0%/);
  assert.match(html,/Belum dievaluasi/);
  assert.equal(renderToStaticMarkup(<MetricBars total={0} endpoint="0" items={[]}/>),"");
+});
+
+test("pie shares use counts and handle empty, zero and full slices", () => {
+ const view = (yes: number, no: number) => renderToStaticMarkup(<CompositionPie
+   title="Proporsi" denominator="Dari hasil valid" primary={{ label: "Lulus", count: yes }}
+   remainder={{ label: "Tidak lulus", count: no }}/>);
+ assert.match(view(1, 7), /12,5/);
+ assert.match(view(1, 7), /87,5/);
+ assert.match(view(1, 7), /<path/);
+ assert.match(view(0, 4), /\(0%\)/);
+ assert.match(view(0, 4), /\(100%\)/);
+ assert.doesNotMatch(view(0, 4), /<path/);
+ assert.doesNotMatch(view(4, 0), /<path/);
+ assert.equal(view(4, 0).match(/<circle/g)?.length, 2);
+ assert.match(view(0, 0), /Belum ada dasar/);
+ assert.doesNotMatch(view(0, 0), /<svg/);
+ assert.doesNotMatch(view(2, -1), /<svg/);
+});
+
+test("dashboard distinguishes active-student coverage, valid Tasmi results and category counts", () => {
+ const evaluation = renderToStaticMarkup(<PersentaseTargetChart totalSantri={8} evaluated={2}
+  data={[{ name:"Tuntas target", count:1, percent:13, color:"" }]}/>);
+ assert.match(evaluation, /Dari 8 santri aktif/);
+ assert.match(evaluation, /25%/);
+ assert.match(evaluation, /75%/);
+ assert.match(evaluation, /width:12.5%/);
+ const tasmi = renderToStaticMarkup(<RekapTasmiChart tested={12} results={8} passed={6} needsReview={4}
+  data={[{ name:"Mumtaz", count:6 }]}/>);
+ assert.match(tasmi, /Dari 8 hasil dengan status kelulusan valid; 12 santri diuji/);
+ assert.match(tasmi, /75%/);
+ assert.match(tasmi, /width:50%/);
+ assert.match(tasmi, /4 status kelulusan perlu diverifikasi/);
+ const pending = renderToStaticMarkup(<RekapTasmiChart tested={4} results={0} passed={0} needsReview={4}/>);
+ assert.match(pending, /Belum ada dasar/);
+ assert.doesNotMatch(pending, /<svg/);
 });

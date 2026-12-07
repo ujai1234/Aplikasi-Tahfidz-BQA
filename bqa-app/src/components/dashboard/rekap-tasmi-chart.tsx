@@ -1,4 +1,5 @@
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { CompositionPie } from "./composition-pie";
 import { MetricBars } from "./metric-bars";
 import { LinkMore } from "@/components/ui/link-more";
 
@@ -21,15 +22,16 @@ export function RekapTasmiChart({ data = [], tested, passed, results, needsRevie
       <CardContent className="space-y-4">
         {!tested ? <p className="text-sm text-muted-foreground">Belum ada hasil Tasmi’ santri aktif pada periode ini.</p> : (
           <>
-            <p className="text-sm font-semibold text-ink">
-              {results > 0 ? `${passed} dari ${results} hasil valid lulus` : "Belum ada hasil kelulusan yang valid"} · {tested} santri diuji
-            </p>
+            <CompositionPie title="Proporsi kelulusan Tasmi’" denominator={`Dari ${results.toLocaleString("id-ID")} hasil dengan status kelulusan valid; ${tested.toLocaleString("id-ID")} santri diuji.`}
+              primary={{ label: "Lulus", count: passed }}
+              remainder={{ label: "Tidak lulus", count: results - passed }} />
+            {needsReview > 0 && <p className="text-xs font-medium text-amber-800 dark:text-amber-400">{needsReview} status kelulusan perlu diverifikasi dan tidak dihitung dalam persentase lulus.</p>}
+            <p className="border-t border-line pt-3 text-sm font-semibold">Perbandingan jumlah santri per predikat</p>
             <MetricBars total={tested} endpoint={String(tested)} items={data.map(item => ({
               ...item,
               color: item.name === "Rasib" || item.name === "Predikat belum valid" ? "bg-amber-700 dark:bg-amber-500" : "bg-sky-700 dark:bg-sky-500",
             }))} />
             <p className="text-xs text-muted-foreground">Panjang batang dibandingkan dengan jumlah santri yang diuji, bukan seluruh santri aktif.</p>
-            {needsReview > 0 && <p className="text-xs font-medium text-amber-800">{needsReview} status kelulusan perlu diverifikasi dan tidak dihitung dalam persentase lulus.</p>}
           </>
         )}
       </CardContent>
