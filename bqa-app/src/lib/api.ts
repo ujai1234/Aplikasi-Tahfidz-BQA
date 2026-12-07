@@ -117,7 +117,10 @@ export interface DashboardFilterInfo {
   presensiLabel?: string;
 }
 
+export type DashboardTrendWeek = { start: string; end: string; cutoff: string; partial: boolean; evaluated: number; tested: number };
+
 export interface DashboardData {
+  weeklyTrend?: DashboardTrendWeek[];
   filterInfo?: DashboardFilterInfo;
   halqahOptions?: string[];
   pagination?: Record<"evaluasi" | "tasmi" | "presensi" | "perhatian" | "belumEvaluasi", DashboardPage>;

@@ -129,6 +129,28 @@ test("Dashboard isolates roles, filters attendance, separates attribution and pa
   const allHalqah = await read(accounts[0], { mode: "week", tanggal: "2026-12-05" });
   assert.equal(allHalqah.stats.testedTasmiCount, 2); // student's NIS can equal another student's ID
 
+  // Weekly trend records are independent of the detail pager and scope cannot be overwritten by a teacher.
+  const trendWeeks = allHalqah.weeklyTrend;
+  assert.equal(trendWeeks.length, 4);
+  assert.deepEqual(trendWeeks.map((w: any) => w.start), ["2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"]);
+  assert.equal(trendWeeks[3].evaluated, 3);
+  assert.equal(trendWeeks[3].tested, 2);
+  assert.equal(weekAfterWrite.weeklyTrend[3].evaluated, 2);
+  assert.equal(weekAfterWrite.weeklyTrend[3].tested, 2);
+  assert.equal(secondHalqah.weeklyTrend[3].evaluated, 1);
+  assert.equal(secondHalqah.weeklyTrend[3].tested, 0);
+  assert.equal(teacher.weeklyTrend.find((w: any) => w.start === "2026-11-30")?.tested, 1); // 22 repeated results, one santri
+  assert.equal(dailyAdmin.weeklyTrend[3].partial, true);
+  assert.equal(dailyAdmin.weeklyTrend[3].cutoff, "2026-12-05");
+  assert.equal(weekAfterWrite.weeklyTrend[3].partial, true);
+  db.insert(dataSantri).values({
+    tanggal: "2026-11-25", sesi: "Subuh", santriId: "student-0",
+    statusCapaian: "Sedang", createdBy: "Pengawas A", createdAt: 999
+  }).run();
+  const updatedTrend = await read(accounts[1], { mode: "week", tanggal: "2026-12-05" });
+  assert.equal(updatedTrend.weeklyTrend[2].evaluated, 1);
+  assert.equal(updatedTrend.stats.evaluatedCount, 2); // the main selected period is still one week
+
   // Bad legacy fields are flagged, not silently promoted to a valid outcome.
   sqlite.prepare("UPDATE tahfidz_tasmi SET passed = 'pending', predicate = '-' WHERE student_id = 'student-1'").run();
   sqlite.prepare("UPDATE tahfidz_evaluations SET status = 'other' WHERE student_id = 'student-1'").run();

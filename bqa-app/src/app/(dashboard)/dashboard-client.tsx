@@ -52,6 +52,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { PersentaseTargetChart } from "@/components/dashboard/persentase-target-chart";
+import { TrenPekananChart } from "@/components/dashboard/tren-pekanan-chart";
 import { RekapTasmiChart } from "@/components/dashboard/rekap-tasmi-chart";
 import { api, ApiError, errorMessage, type DashboardData, type DashboardFilterQuery, type DashboardPage } from "@/lib/api";
 import { useAuth } from "@/components/providers/auth-provider";
@@ -790,6 +791,8 @@ return (
         <PersentaseTargetChart data={persentaseCapaian} evaluated={stats.evaluatedCount ?? stats.totalSantri - (stats.belumEvaluasi ?? 0)} totalSantri={stats.totalSantri} />
         <RekapTasmiChart data={rekapPredikat} tested={stats.testedTasmiCount ?? 0} passed={stats.tasmiLulus ?? 0} results={stats.tasmiWithValidResult ?? stats.testedTasmiCount ?? 0} needsReview={stats.tasmiPerluVerifikasi ?? 0} />
       </section>
+
+      <TrenPekananChart weeks={data.weeklyTrend} />
 
       {/* Presensi Ustadz Summary & Sesi Strip */}
       <div className="grid gap-3.5 md:grid-cols-3">

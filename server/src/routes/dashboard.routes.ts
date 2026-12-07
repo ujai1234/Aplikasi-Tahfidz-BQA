@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { buildDashboardTrend, dashboardTrendCutoff } from "../lib/dashboard-trend";
 import { Router } from "express";
 import { and, asc, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -226,8 +227,8 @@ export const dashboardRouter = Router();
       const student = resolveStudent(row.santriId);
       return student != null && matchesHalqah(student.resolvedHalqah, scopedHalqah);
     };
-    const scopedEvaluasiRows = db.select().from(dataSantri).all()
-      .filter(row => inPeriod(row.tanggal) && inHalqah(row)).sort(compareDateThenCreatedDesc);
+    const evaluationRows = db.select().from(dataSantri).all();
+    const scopedEvaluasiRows = evaluationRows.filter(row => inPeriod(row.tanggal) && inHalqah(row)).sort(compareDateThenCreatedDesc);
     function latestForStudent<T extends { santriId: string }>(rows: T[]) {
       const newest = new Map<string, T>();
       for (const row of rows) {
@@ -283,12 +284,13 @@ export const dashboardRouter = Router();
 
     // Read the saved SQLite value without Drizzle's boolean coercion:
     // invalid legacy values must not silently become "Tidak Lulus".
-    const filteredTasmi = db.select({
+    const tasmiRows = db.select({
       id: dataTasmi.id, tanggal: dataTasmi.tanggal, santriId: dataTasmi.santriId,
       jenisTasmi: dataTasmi.jenisTasmi, nilai: dataTasmi.nilai, predikat: dataTasmi.predikat,
       statusKelulusan: sql<unknown>`${dataTasmi.statusKelulusan}`,
       penguji: dataTasmi.penguji, createdAt: dataTasmi.createdAt,
-    }).from(dataTasmi).all().filter(row => inPeriod(row.tanggal) && inHalqah(row)).sort(compareDateThenCreatedDesc);
+    }).from(dataTasmi).all();
+    const filteredTasmi = tasmiRows.filter(row => inPeriod(row.tanggal) && inHalqah(row)).sort(compareDateThenCreatedDesc);
     const latestTasmiBySantri = latestForStudent(filteredTasmi);
     const predikatCounts = new Map(["Mumtaz", "Jayyid Jiddan", "Jayyid", "Rasib", "Predikat belum valid"].map(name => [name, 0]));
     let tasmiLulus = 0;
@@ -636,7 +638,14 @@ export const dashboardRouter = Router();
         };
       });
 
+      const trendCutoff = dashboardTrendCutoff(today, { targetDate, weekEnd: week?.last, month: monthPrefix, year: targetYear });
+      const activeScope = new Set(santriRows.map(student => student.id));
+      const weeklyTrend = buildDashboardTrend(trendCutoff, evaluationRows, tasmiRows, (identifier) => {
+        const student = resolveStudent(identifier);
+        return student && activeScope.has(student.id) ? student.id : null;
+      });
       res.json({
+        weeklyTrend,
         filterInfo: {
           mode,
           tanggal: targetDate ?? (mode === "week" ? query.tanggal ?? today : null),
