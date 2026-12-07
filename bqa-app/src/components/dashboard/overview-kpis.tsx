@@ -29,7 +29,7 @@ export function OverviewKpis({ stats, scope, supervisor }: { stats: DashboardDat
     { label:"Tuntas target", value:format(stats.tuntas), note:`Dari ${amount(stats.totalSantri,"santri aktif")}`, chip:`${format(stats.sedang)} sedang · ${format(stats.recovery)} recovery`, icon:CheckCircle2, tone:"green" },
     { label:"Kelulusan Tasmi’", value:tasmiRate, note:valid ? `${format(stats.tasmiLulus ?? 0)} dari ${amount(valid,"hasil valid")}` : "Belum ada hasil valid",
       chip:amount(stats.testedTasmiCount ?? 0,"santri diuji"), icon:Award, tone:"violet" },
-    { label:supervisor ? "Presensi pengawas" : "Presensi saya", value:format(checkIns), note:"Kehadiran tercatat, bukan jumlah jadwal",
+    { label:supervisor ? "Presensi pengawas" : "Presensi saya", value:format(checkIns), note:"Sesi hadir tercatat",
       chip:`Subuh ${format(stats.presensiSubuh)} · Maghrib ${format(stats.presensiMaghrib)}`, icon:UserCheck, tone:"amber" },
   ];
   return <section aria-label="Indikator utama Tahfidz">

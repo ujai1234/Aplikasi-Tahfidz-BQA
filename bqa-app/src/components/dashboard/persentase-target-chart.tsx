@@ -1,43 +1,33 @@
-import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { CompositionPie } from "./composition-pie";
-import { MetricBars } from "./metric-bars";
-import { LinkMore } from "@/components/ui/link-more";
+import { MetricBars, type BarTone } from "./metric-bars";
 
-export function PersentaseTargetChart({
-  data = [], evaluated, totalSantri, view = "both",
-}: {
+const tones: Record<string, BarTone> = {
+  "Tuntas target":"teal",
+  "Sedang proses":"indigo",
+  "Recovery":"amber",
+  "Belum dievaluasi":"slate",
+  "Status perlu verifikasi":"rose",
+};
+
+export function PersentaseTargetChart({ data = [], evaluated, totalSantri, view }: {
   data?: Array<{ name: string; count: number; percent: number | null; color: string }>;
   evaluated: number;
-  view?: "both" | "composition" | "comparison";
   totalSantri: number;
+  view: "composition" | "comparison";
 }) {
-  const missing = Math.max(0, totalSantri - evaluated);
-  return (
-    <Card className="h-full min-w-0 rounded-2xl shadow-sm">
-      <CardHeader className="border-b border-line pb-3.5">
-        <div>
-          <CardTitle>{view === "composition" ? "Cakupan Evaluasi" : view === "comparison" ? "Status Evaluasi" : "Evaluasi santri"}</CardTitle>
-          <CardDescription>Evaluasi terakhir per santri aktif dalam periode terpilih.</CardDescription>
-        </div>
-        {view !== "composition" && <CardAction><LinkMore href="/evaluasi">Evaluasi</LinkMore></CardAction>}
-      </CardHeader>
-      <CardContent className="space-y-4">
-        {totalSantri === 0 ? <p className="text-sm text-muted-foreground">Tidak ada santri aktif dalam pilihan ini.</p> : (
-          <>
-            {view !== "comparison" && <CompositionPie title="Sudah atau belum dievaluasi" donut={view === "composition"} denominator={`Dari ${totalSantri.toLocaleString("id-ID")} santri aktif dalam pilihan ini.`}
-              primary={{ label: "Sudah dievaluasi", count: evaluated }}
-              remainder={{ label: "Belum dievaluasi", count: totalSantri - evaluated }} />}
-            {view === "both" && <p className="border-t border-line pt-3 text-sm font-semibold">Perbandingan status evaluasi</p>}
-            {view !== "composition" && <MetricBars total={totalSantri} endpoint={String(totalSantri)}
-              items={data.map(item => ({
-                ...item,
-                color: item.name === "Belum dievaluasi" ? "bg-slate-600 dark:bg-slate-400" :
-                  item.name === "Recovery" || item.name === "Status perlu verifikasi" ? "bg-amber-700 dark:bg-amber-500" : "bg-emerald-700 dark:bg-emerald-500",
-              }))} />}
-            {view !== "comparison" && missing > 0 && <p className="text-xs text-muted-foreground">{missing} santri belum memiliki catatan pada periode ini. Cek tindak lanjut di bawah.</p>}
-          </>
-        )}
-      </CardContent>
-    </Card>
-  );
+  const composition = view === "composition";
+  return <Card className="h-full min-w-0 gap-4 rounded-2xl shadow-sm">
+    <CardHeader className="pb-0">
+      <CardTitle>{composition ? "Cakupan Evaluasi" : "Status Evaluasi"}</CardTitle>
+      <CardDescription>{composition ? "Sudah vs belum dievaluasi" : "Evaluasi terakhir · % dari santri aktif"}</CardDescription>
+    </CardHeader>
+    <CardContent>
+      {totalSantri === 0 ? <p className="text-sm text-muted-foreground">Belum ada santri aktif.</p> : composition ? (
+        <CompositionPie primary={{ label:"Sudah dievaluasi", count:evaluated }} remainder={{ label:"Belum dievaluasi", count:totalSantri - evaluated }} />
+      ) : data.length ? (
+        <MetricBars items={data.map(item => ({ ...item, tone:tones[item.name] ?? "slate" }))} total={totalSantri} mode="share" />
+      ) : <p className="text-sm text-muted-foreground">Status belum tersedia.</p>}
+    </CardContent>
+  </Card>;
 }

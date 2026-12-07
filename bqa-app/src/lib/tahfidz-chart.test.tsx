@@ -22,8 +22,9 @@ test("line chart compares only complete weeks, exposes labels and marks a partia
  assert.deepEqual(model.changes,{evaluated:2,tested:0});
  assert.deepEqual(countScale(9),{limit:10,ticks:[0,5,10]});
  const html=renderToStaticMarkup(<TrenPekananChart weeks={rows}/>);
+ assert.match(html,/Pekan mulai \(WIB\)/);
  assert.match(html,/Pekan lengkap terakhir/);
- assert.match(html,/Titik ini tidak disambung ke garis tren/);
+ assert.match(html,/Pekan berjalan s.d./);
  assert.match(html,/\+2/);
  assert.match(html,/Lihat angka per pekan/);
  assert.equal(html.match(/vector-effect="non-scaling-stroke"/g)?.length,2);
@@ -32,46 +33,41 @@ test("line chart compares only complete weeks, exposes labels and marks a partia
 });
 
 test("category bars share one zero-based scale and keep real zero visible",()=>{
- const html=renderToStaticMarkup(<MetricBars total={20} endpoint="20" items={[{name:"Tuntas",count:8},{name:"Belum dievaluasi",count:0}]}/>);
+ const html=renderToStaticMarkup(<MetricBars total={20} items={[{name:"Tuntas",count:8},{name:"Belum dievaluasi",count:0}]}/>);
  assert.match(html,/width:40%/);
  assert.match(html,/width:0%/);
  assert.match(html,/Belum dievaluasi/);
- assert.equal(renderToStaticMarkup(<MetricBars total={0} endpoint="0" items={[]}/>),"");
+ assert.equal(renderToStaticMarkup(<MetricBars total={0} items={[]}/>),"");
 });
 
-test("pie shares use counts and handle empty, zero and full slices", () => {
+test("donut shows labeled shares and handles empty and full data", () => {
  const view = (yes: number, no: number) => renderToStaticMarkup(<CompositionPie
-   title="Proporsi" denominator="Dari hasil valid" primary={{ label: "Lulus", count: yes }}
-   remainder={{ label: "Tidak lulus", count: no }}/>);
- assert.match(view(1, 7), /12,5/);
- assert.match(view(1, 7), /87,5/);
+   primary={{ label: "Sudah", count: yes }} remainder={{ label: "Belum", count: no }}/>);
+ assert.match(view(1, 7), /12,5%/);
+ assert.match(view(1, 7), /87,5%/);
  assert.match(view(1, 7), /<path/);
- assert.match(view(0, 4), /\(0%\)/);
- assert.match(view(0, 4), /\(100%\)/);
- assert.doesNotMatch(view(0, 4), /<path/);
- assert.doesNotMatch(view(4, 0), /<path/);
+ assert.equal(view(1, 7).match(/<polyline/g)?.length,2);
+ assert.match(view(0, 4), /100%/);
+ assert.doesNotMatch(view(0, 4), /<path|<polyline/);
+ assert.doesNotMatch(view(4, 0), /<path|<polyline/);
  assert.equal(view(4, 0).match(/<circle/g)?.length, 2);
- assert.match(view(0, 0), /Belum ada dasar/);
+ assert.match(view(0, 0), /Belum ada data/);
  assert.doesNotMatch(view(0, 0), /<svg/);
  assert.doesNotMatch(view(2, -1), /<svg/);
 });
 
-test("dashboard distinguishes active-student coverage, valid Tasmi results and category counts", () => {
- const evaluation = renderToStaticMarkup(<PersentaseTargetChart totalSantri={8} evaluated={2}
+test("status shares use all active students and Tasmi bars use only tested students", () => {
+ const evaluation = renderToStaticMarkup(<PersentaseTargetChart view="comparison" totalSantri={8} evaluated={2}
   data={[{ name:"Tuntas target", count:1, percent:13, color:"" }]}/>);
- assert.match(evaluation, /Dari 8 santri aktif/);
- assert.match(evaluation, /25%/);
- assert.match(evaluation, /75%/);
+ assert.match(evaluation, /12,5%/);
  assert.match(evaluation, /width:12.5%/);
- const tasmi = renderToStaticMarkup(<RekapTasmiChart tested={12} results={8} passed={6} needsReview={4}
-  data={[{ name:"Mumtaz", count:6 }]}/>);
- assert.match(tasmi, /Dari 8 hasil dengan status kelulusan valid; 12 santri diuji/);
- assert.match(tasmi, /75%/);
+ const tasmi = renderToStaticMarkup(<RekapTasmiChart tested={12} data={[{ name:"Mumtaz", count:6 }]}/>);
+ assert.match(tasmi, /12 santri diuji/);
  assert.match(tasmi, /width:50%/);
- assert.match(tasmi, /4 status kelulusan perlu diverifikasi/);
- const pending = renderToStaticMarkup(<RekapTasmiChart tested={4} results={0} passed={0} needsReview={4}/>);
- assert.match(pending, /Belum ada dasar/);
- assert.doesNotMatch(pending, /<svg/);
+ assert.doesNotMatch(tasmi, /75%/);
+ const pending = renderToStaticMarkup(<RekapTasmiChart tested={0}/>);
+ assert.match(pending, /Belum ada hasil Tasmi/);
+ assert.doesNotMatch(pending, /predikat-count-bars/);
 });
 
 test("dashboard KPI uses written sessions and real coverage; missing Tasmi does not render zero percent", async () => {
@@ -90,11 +86,11 @@ test("dashboard KPI uses written sessions and real coverage; missing Tasmi does 
 test("composition and comparison can be placed in separate dashboard panels", () => {
  const data=[{name:"Tuntas target",count:2,percent:25,color:"#0f766e"}];
  const composition=renderToStaticMarkup(<PersentaseTargetChart view="composition" data={data} evaluated={2} totalSantri={8}/>);
- assert.match(composition,/r="27"/);
+ assert.match(composition,/r="37"/);
  assert.match(composition,/75%/);
  assert.doesNotMatch(composition,/Tuntas target/);
  const comparison=renderToStaticMarkup(<PersentaseTargetChart view="comparison" data={data} evaluated={2} totalSantri={8}/>);
- assert.doesNotMatch(comparison,/Sudah atau belum dievaluasi/);
+ assert.doesNotMatch(comparison,/Sudah vs belum dievaluasi/);
  assert.match(comparison,/width:25%/);
 });
 
@@ -109,5 +105,5 @@ test("tinted areas and lines only span adjacent complete weeks", () => {
  const gap=renderToStaticMarkup(<TrenPekananChart weeks={[rows[0], {...rows[2], partial:false, evaluated:3}]}/>);
  assert.doesNotMatch(gap,/<polyline/);
  assert.doesNotMatch(gap,/fill="url\(#/);
- assert.doesNotMatch(gap,/Dibanding pekan sebelumnya/);
+ assert.doesNotMatch(gap,/vs sebelumnya/);
 });

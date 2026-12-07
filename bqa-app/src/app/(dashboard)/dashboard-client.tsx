@@ -658,7 +658,7 @@ return (
       </section>
 
       <section aria-label="Hasil ujian dan langkah berikutnya" className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <RekapTasmiChart data={rekapPredikat} tested={stats.testedTasmiCount ?? 0} passed={stats.tasmiLulus ?? 0} results={stats.tasmiWithValidResult ?? 0} needsReview={tasmiReview} />
+        <RekapTasmiChart data={rekapPredikat} tested={stats.testedTasmiCount ?? 0} />
         <Card className="h-full min-w-0 rounded-2xl shadow-sm">
           <CardHeader className="border-b border-line pb-4"><CardTitle>Prioritas Tindak Lanjut</CardTitle><CardDescription>{scope} · {data.filterInfo?.label ?? "Periode terpilih"}</CardDescription></CardHeader>
           <CardContent>
@@ -672,7 +672,6 @@ return (
                 <Link href={item.href} aria-label={`${item.action}: ${item.label}`} className="rounded-md px-1 text-xs font-semibold text-teal-800 underline underline-offset-2 focus-visible:ring-2 dark:text-teal-200">{item.action}</Link>
               </li>)}
             </ul>
-            <p className="mt-3 text-xs text-muted-foreground">Catatan yang belum masuk bukan penilaian terhadap hafalan santri.</p>
           </CardContent>
         </Card>
       </section>
