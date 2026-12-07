@@ -88,7 +88,7 @@ export interface Tasmi {
 
 export interface DashboardFilterQuery {
   [key: string]: string | number | undefined;
-  mode?: "all" | "today" | "date" | "month" | "year";
+  mode?: "all" | "today" | "date" | "week" | "month" | "year";
   tanggal?: string;
   bulan?: number;
   tahun?: number;
@@ -102,7 +102,7 @@ export interface DashboardPage {
 }
 
 export interface DashboardFilterInfo {
-  mode: "all" | "today" | "date" | "month" | "year";
+  mode: "all" | "today" | "date" | "week" | "month" | "year";
   tanggal: string | null;
   bulan: number | null;
   tahun: number | null;
@@ -110,6 +110,8 @@ export interface DashboardFilterInfo {
   label: string;
   totalEvaluasiPeriode: number;
   totalTasmiPeriode: number;
+  evaluasiTanpaSantri?: number;
+  tasmiTanpaSantri?: number;
   attendanceDate?: string;
   today?: string;
   presensiLabel?: string;
@@ -126,7 +128,11 @@ export interface DashboardData {
     tuntas: number;
     sedang: number;
     recovery: number;
-    lulusTasmiPercent: number;
+    lulusTasmiPercent: number | null;
+    evaluatedCount?: number;
+    evaluasiPerluVerifikasi?: number;
+    tasmiWithValidResult?: number;
+    tasmiPerluVerifikasi?: number;
     tasmiLulus?: number;
     testedTasmiCount?: number;
     presensiHadir: number;
@@ -137,7 +143,7 @@ export interface DashboardData {
   persentaseCapaian?: Array<{
     name: string;
     count: number;
-    percent: number;
+    percent: number | null;
     color: string;
   }>;
   rekapPredikat?: Array<{
@@ -151,7 +157,8 @@ export interface DashboardData {
   };
   capaianHalqah: Array<{
     name: string;
-    value: number;
+    value: number | null;
+    perluVerifikasi?: number;
     tuntas?: number;
     sedang?: number;
     recovery?: number;
@@ -164,7 +171,7 @@ export interface DashboardData {
     nama: string;
     halqah: string;
     tingkat: number;
-    status: CapaianStatus;
+    status: CapaianStatus | "Perlu Verifikasi";
     kendala: string;
     target: string;
     catatan?: string;
@@ -177,7 +184,7 @@ export interface DashboardData {
     namaSantri: string;
     halqah: string;
     tingkatan: number;
-    statusCapaian: CapaianStatus;
+    statusCapaian: CapaianStatus | "Perlu Verifikasi";
     penyebab: string | null;
     catatan: string | null;
     createdBy: string;
@@ -192,7 +199,7 @@ export interface DashboardData {
     jenisTasmi: "Pekanan" | "Per 3 Bulan" | "Per 6 Bulan";
     nilai: number;
     predikat: string;
-    statusKelulusan: "Lulus" | "Tidak Lulus";
+    statusKelulusan: "Lulus" | "Tidak Lulus" | "Perlu Verifikasi";
     penguji: string | null;
   }>;
   rekapUstadz?: Array<{

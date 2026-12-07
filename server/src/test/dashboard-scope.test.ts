@@ -29,7 +29,7 @@ test("Dashboard isolates roles, filters attendance, separates attribution and pa
     ...u, status: "Aktif" as const, passwordHash: "unused-fixture", createdAt: "", updatedAt: "",
   }))).run();
   db.insert(masterSantri).values([a, a, b].map((halqah, i) => ({
-    id: `student-${i}`, nis: `nis-${i}`, nama: `Santri Fiktif ${i}`, halqah, createdAt: 1,
+    id: `student-${i}`, nis: i === 2 ? "student-0" : `nis-${i}`, nama: `Santri Fiktif ${i}`, halqah, createdAt: 1,
   }))).run();
   db.insert(dataSantri).values([
     ...Array.from({ length: 22 }, (_, i) => ({
@@ -90,5 +90,53 @@ test("Dashboard isolates roles, filters attendance, separates attribution and pa
   assert.equal(year.rekapUstadz.find((u: any) => u.username === "c-fixture").evaluasiCount, 0);
   assert.equal(year.rekapUstadz.find((u: any) => u.username === "c-fixture").halqahEvaluasiCount, 22);
   assert.equal(year.rekapUstadz.find((u: any) => u.username === "namesake-fixture").personalAttributionAvailable, false);
+  // No results is not a failing score. Weekly filters use Monday-Sunday WIB across month boundaries.
+  assert.equal(admin.stats.lulusTasmiPercent, null);
+  assert.equal(admin.stats.evaluatedCount, 0);
+  const week = await read(accounts[1], { mode: "week", tanggal: "2026-12-01" });
+  assert.match(week.filterInfo.label, /2026-11-30 s\.d\. 2026-12-06/);
+  assert.equal(week.stats.presensiSubuh, 2);
+  assert.equal(week.stats.evaluatedCount, 1);
+  assert.equal(week.stats.testedTasmiCount, 1);
+  assert.equal(week.stats.lulusTasmiPercent, 100);
+  assert.equal((await get(accounts[0], { mode: "date", tanggal: "2026-02-30" })).status, 400);
+
+  const post = (resource: string, body: Record<string, unknown>) =>
+    fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/api/${resource}`, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + signToken(accounts[0]), "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  const evaluation = await post("evaluasi", { santriId: "student-1", sesi: "Subuh", tanggal: "2026-12-05", statusCapaian: "Recovery", penyebab: "Uji contoh" });
+  assert.equal(evaluation.status, 201);
+  const exam = await post("tasmi", { santriId: "student-1", jenisTasmi: "Per 3 Bulan", tanggal: "2026-12-05", nilai: 50 });
+  assert.equal(exam.status, 201);
+  const weekAfterWrite = await read(accounts[1], { mode: "week", tanggal: "2026-12-05", halqah: b });
+  assert.equal(weekAfterWrite.stats.evaluatedCount, 2);
+  assert.equal(weekAfterWrite.stats.recovery, 1);
+  assert.equal(weekAfterWrite.stats.testedTasmiCount, 2);
+  assert.equal(weekAfterWrite.stats.tasmiWithValidResult, 2);
+  assert.equal(weekAfterWrite.stats.lulusTasmiPercent, 50);
+  assert.equal(weekAfterWrite.santriPerluPerhatian[0].nama, "Santri Fiktif 0");
+  assert.ok(weekAfterWrite.tasmiTerbaru.some((r: any) => r.santriId === "student-1" && r.statusKelulusan === "Tidak Lulus"));
+  const dailyAdmin = await read(accounts[0], { mode: "date", tanggal: "2026-12-05", halqah: a });
+  assert.equal(dailyAdmin.stats.recovery, 1);
+  assert.equal(dailyAdmin.stats.tasmiLulus, 0);
+  assert.equal(dailyAdmin.stats.lulusTasmiPercent, 0);
+  const secondHalqah = await read(accounts[2], { mode: "week", tanggal: "2026-12-05" });
+  assert.equal(secondHalqah.stats.tuntas, 1);
+  assert.equal(secondHalqah.stats.testedTasmiCount, 0);
+  const allHalqah = await read(accounts[0], { mode: "week", tanggal: "2026-12-05" });
+  assert.equal(allHalqah.stats.testedTasmiCount, 2); // student's NIS can equal another student's ID
+
+  // Bad legacy fields are flagged, not silently promoted to a valid outcome.
+  sqlite.prepare("UPDATE tahfidz_tasmi SET passed = 'pending', predicate = '-' WHERE student_id = 'student-1'").run();
+  sqlite.prepare("UPDATE tahfidz_evaluations SET status = 'other' WHERE student_id = 'student-1'").run();
+  const legacy = await read(accounts[1], { mode: "date", tanggal: "2026-12-05" });
+  assert.equal(legacy.stats.tasmiPerluVerifikasi, 1);
+  assert.equal(legacy.stats.lulusTasmiPercent, null);
+  assert.equal(legacy.stats.evaluasiPerluVerifikasi, 1);
+  assert.equal(legacy.stats.sedang, 0);
+  assert.equal(legacy.rekapPredikat.find((r: any) => r.name === "Predikat belum valid").count, 1);
   assert.equal((await get(accounts[4])).status, 403);
 });

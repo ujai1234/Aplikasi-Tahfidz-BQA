@@ -59,7 +59,7 @@ import { HALQAH_OPTIONS } from "@/app/(dashboard)/data-santri/santri-dialogs";
 import { capaianVariant, initialsOf, presensiVariant } from "@/lib/utils";
 import { tanggalIndo } from "@/lib/user-utils";
 
-type FilterMode = "all" | "today" | "date" | "month" | "year";
+type FilterMode = "all" | "today" | "date" | "week" | "month" | "year";
 type TableKey = NonNullable<DashboardData["pagination"]> extends Record<infer K, DashboardPage> ? K : never;
 type PageState = Partial<Record<`${TableKey}Page`, number>>;
 
@@ -93,7 +93,6 @@ const NAMA_BULAN_LIST = [
   { value: 12, label: "Desember" },
 ];
 
-const TAHUN_OPTIONS = [2024, 2025, 2026, 2027];
 
 function tanggalIndoFormat(date: Date): string {
   return date.toLocaleDateString("id-ID", {
@@ -207,7 +206,8 @@ export function DashboardClient() {
     const todayIso = useMemo(() => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(now), [now]);
     const [defaultYear, defaultMonth] = todayIso.split("-").map(Number);
 
-    const [mode, setMode] = useState<FilterMode>("all");
+    const yearOptions = Array.from({ length: Math.max(1, defaultYear - 2020 + 2) }, (_, i) => defaultYear + 1 - i);
+    const [mode, setMode] = useState<FilterMode>("week");
     const [filterDate, setFilterDate] = useState<string>(todayIso);
     const [filterMonth, setFilterMonth] = useState<number>(defaultMonth);
     const [filterYear, setFilterYear] = useState<number>(defaultYear);
@@ -216,8 +216,8 @@ export function DashboardClient() {
     const dashboardQuery = useMemo(() => {
       const q: DashboardFilterQuery = { mode };
 
-      if (mode === "date") {
-        q.tanggal = filterDate;
+      if (mode === "date" || mode === "week") {
+        q.tanggal = filterDate || todayIso;
       } else if (mode === "month") {
         q.bulan = filterMonth;
         q.tahun = filterYear;
@@ -230,7 +230,7 @@ export function DashboardClient() {
       }
 
       return q;
-    }, [mode, filterDate, filterMonth, filterYear, isSupervisor, filterHalqah]);
+    }, [mode, filterDate, filterMonth, filterYear, isSupervisor, filterHalqah, todayIso]);
 
     const scopeKey = JSON.stringify([user?.id, user?.role, user?.halqah, dashboardQuery]);
     const [paginationState, setPaginationState] = useState<{ scope: string; pages: PageState }>({ scope: "", pages: {} });
@@ -254,10 +254,10 @@ export function DashboardClient() {
       refetchInterval: 15_000,
     });
     const isCustomFilter =
-      mode !== "all" || (isSupervisor && filterHalqah !== "Semua Halqah");
+      mode !== "week" || filterDate !== todayIso || (isSupervisor && filterHalqah !== "Semua Halqah");
 
     const resetFilter = () => {
-      setMode("all");
+      setMode("week");
       setFilterHalqah("Semua Halqah");
       setFilterDate(todayIso);
       setFilterMonth(defaultMonth);
@@ -446,6 +446,16 @@ return (
             </span>
             <button
               type="button"
+              aria-pressed={mode === "week"}
+              onClick={() => { setFilterDate(todayIso); setMode("week"); }}
+              className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${mode === "week"
+                ? "bg-emerald-600 text-white shadow-xs"
+                : "bg-slate-100 text-slate-700 hover:bg-slate-200/80"}`}
+            >
+              Pekan Ini
+            </button>
+            <button
+              type="button"
               onClick={() => setMode("all")}
               className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-all ${mode === "all"
                   ? "bg-emerald-600 text-white shadow-xs"
@@ -497,16 +507,17 @@ return (
           </div>
 
           {/* Conditional Input Controls Row */}
-          {(mode === "date" || mode === "month" || mode === "year" || isSupervisor) && (
+          {(mode === "date" || mode === "week" || mode === "month" || mode === "year" || isSupervisor) && (
             <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-line/60">
               {/* Date Input */}
-              {mode === "date" && (
+              {(mode === "date" || mode === "week") && (
                 <div className="flex items-center gap-2">
-                  <label className="text-xs font-bold text-slate-600 shrink-0">
-                    Pilih Tanggal:
+                  <label htmlFor="dashboard-period-date" className="text-xs font-bold text-slate-600 shrink-0">
+                    {mode === "week" ? "Tanggal dalam pekan:" : "Pilih tanggal:"}
                   </label>
                   <Input
                     type="date"
+                    id="dashboard-period-date"
                     value={filterDate}
                     onChange={(e) => setFilterDate(e.target.value)}
                     className="h-9 w-auto bg-surface text-xs font-semibold"
@@ -550,7 +561,7 @@ return (
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        {TAHUN_OPTIONS.map((y) => (
+                        {yearOptions.map((y) => (
                           <SelectItem key={y} value={String(y)}>
                             {y}
                           </SelectItem>
@@ -575,7 +586,7 @@ return (
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      {TAHUN_OPTIONS.map((y) => (
+                      {yearOptions.map((y) => (
                         <SelectItem key={y} value={String(y)}>
                           {y}
                         </SelectItem>
@@ -692,7 +703,7 @@ return (
                 {stats.tuntas}
               </p>
               <p className="text-[11px] font-medium text-emerald-700">
-                {persentaseCapaian?.[0]?.percent ?? 0}% dari santri aktif
+                {persentaseCapaian?.[0]?.percent == null ? "Tidak ada santri aktif" : `${persentaseCapaian[0].percent}% dari santri aktif`}
               </p>
             </div>
             <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-100 text-emerald-700">
@@ -701,18 +712,18 @@ return (
           </CardContent>
         </Card>
 
-        {/* Sedang Process */}
+        {/* Sedang Proses */}
         <Card className="border-line bg-card shadow-2xs transition-all hover:shadow-sm">
           <CardContent className="flex items-center justify-between p-4.5">
             <div className="space-y-1">
               <p className="text-[10.5px] font-bold uppercase tracking-wider text-amber-600">
-                Sedang Process
+                Sedang Proses
               </p>
               <p className="font-display text-2xl font-black text-amber-600">
                 {stats.sedang}
               </p>
               <p className="text-[11px] font-medium text-amber-700">
-                {persentaseCapaian?.[1]?.percent ?? 0}% dari santri aktif
+                {persentaseCapaian?.[1]?.percent == null ? "Tidak ada santri aktif" : `${persentaseCapaian[1].percent}% dari santri aktif`}
               </p>
             </div>
             <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-amber-100 text-amber-700">
@@ -732,7 +743,7 @@ return (
                 {stats.recovery}
               </p>
               <p className="text-[11px] font-medium text-rose-700">
-                {persentaseCapaian?.[2]?.percent ?? 0}% dari santri aktif
+                {persentaseCapaian?.[2]?.percent == null ? "Tidak ada santri aktif" : `${persentaseCapaian[2].percent}% dari santri aktif`}
               </p>
             </div>
             <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-rose-100 text-rose-700">
@@ -749,12 +760,12 @@ return (
                 Lulus Tasmi&apos;
               </p>
               <p className="font-display text-2xl font-black text-blue-600">
-                {stats.lulusTasmiPercent}%
+                {stats.lulusTasmiPercent == null ? "—" : `${stats.lulusTasmiPercent}%`}
               </p>
               <p className="text-[11px] font-medium text-blue-700 truncate">
-                {(stats.testedTasmiCount ?? 0) > 0
-                  ? `${stats.tasmiLulus ?? 0} dari ${stats.testedTasmiCount} santri diuji`
-                  : "Belum ada ujian"}
+                {(stats.tasmiWithValidResult ?? stats.testedTasmiCount ?? 0) > 0
+                  ? `${stats.tasmiLulus ?? 0} dari ${stats.tasmiWithValidResult ?? stats.testedTasmiCount} hasil valid`
+                  : (stats.testedTasmiCount ?? 0) > 0 ? "Hasil perlu verifikasi" : "Belum ada ujian"}
               </p>
             </div>
             <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-blue-100 text-blue-700">
@@ -763,6 +774,22 @@ return (
           </CardContent>
         </Card>
       </div>
+
+      {isError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 px-4 py-3 text-sm">
+          <p>Data terbaru gagal dimuat. Angka di bawah ini berasal dari pemuatan terakhir yang berhasil.</p>
+          <Button variant="outline" size="sm" onClick={() => void refetch()}>Coba lagi</Button>
+        </div>
+      )}
+      {isSupervisor && ((data.filterInfo?.evaluasiTanpaSantri ?? 0) + (data.filterInfo?.tasmiTanpaSantri ?? 0) > 0) && (
+        <p role="status" className="rounded-xl border border-amber-300 px-4 py-3 text-sm">
+          Perlu cek data: {data.filterInfo?.evaluasiTanpaSantri ?? 0} evaluasi dan {data.filterInfo?.tasmiTanpaSantri ?? 0} Tasmi’ belum terhubung ke data santri, sehingga tidak masuk grafik.
+        </p>
+      )}
+      <section aria-label="Ringkasan pembelajaran Tahfidz" className="grid items-stretch gap-5 lg:grid-cols-2">
+        <PersentaseTargetChart data={persentaseCapaian} evaluated={stats.evaluatedCount ?? stats.totalSantri - (stats.belumEvaluasi ?? 0)} totalSantri={stats.totalSantri} />
+        <RekapTasmiChart data={rekapPredikat} tested={stats.testedTasmiCount ?? 0} passed={stats.tasmiLulus ?? 0} results={stats.tasmiWithValidResult ?? stats.testedTasmiCount ?? 0} needsReview={stats.tasmiPerluVerifikasi ?? 0} />
+      </section>
 
       {/* Presensi Ustadz Summary & Sesi Strip */}
       <div className="grid gap-3.5 md:grid-cols-3">
@@ -959,12 +986,6 @@ return (
         </CardContent>
       </Card>
 
-      {/* Middle Row: Two Charts */}
-      <div className="grid items-stretch gap-5 lg:grid-cols-2">
-        <PersentaseTargetChart data={persentaseCapaian} />
-        <RekapTasmiChart data={rekapPredikat} />
-      </div>
-
       {/* Progres per Halqah */}
       {capaianHalqah.length > 0 && (
         <Card className="border-line bg-card shadow-2xs">
@@ -1001,13 +1022,13 @@ return (
                         {item.name}
                       </span>
                       <Badge variant={totalEvaluasi > 0 ? "success" : "neutral"}>
-                        {item.value}% Tuntas
+                        {item.value == null ? "Belum dievaluasi" : `${item.value}% tuntas dari santri aktif`}
                       </Badge>
                     </div>
                     <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
                       <div
                         className="h-full rounded-full bg-emerald-600 transition-all"
-                        style={{ width: `${Math.min(100, Math.max(0, item.value))}%` }}
+                        style={{ width: `${Math.min(100, Math.max(0, item.value ?? 0))}%` }}
                       />
                     </div>
                     <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-[11.5px] text-muted-foreground">
@@ -1016,7 +1037,7 @@ return (
                       </span>
                       <span className="tabular-nums">
                         {totalEvaluasi > 0
-                          ? `${tuntas} Tuntas · ${sedang} Sedang · ${recovery} Recovery`
+                          ? `${tuntas} Tuntas · ${sedang} Sedang · ${recovery} Recovery${item.perluVerifikasi ? ` · ${item.perluVerifikasi} perlu verifikasi` : ""}`
                           : "Belum ada evaluasi"}
                       </span>
                     </div>
@@ -1101,7 +1122,7 @@ return (
                           </Badge>
                         </TableCell>
                         <TableCell>
-                          <Badge variant={capaianVariant[row.statusCapaian] ?? "neutral"}>
+                          <Badge variant={row.statusCapaian === "Perlu Verifikasi" ? "neutral" : capaianVariant[row.statusCapaian] ?? "neutral"}>
                             {row.statusCapaian}
                           </Badge>
                         </TableCell>
@@ -1182,7 +1203,7 @@ return (
                           </Badge>
                         </TableCell>
                         <TableCell>
-                          <Badge variant={row.statusKelulusan === "Lulus" ? "success" : "danger"}>
+                          <Badge variant={row.statusKelulusan === "Lulus" ? "success" : row.statusKelulusan === "Tidak Lulus" ? "danger" : "neutral"}>
                             {row.statusKelulusan}
                           </Badge>
                         </TableCell>
@@ -1324,7 +1345,7 @@ return (
                   </TableCell>
                   <TableCell className="font-semibold text-slate-700">{santri.halqah}</TableCell>
                   <TableCell>
-                    <Badge variant={capaianVariant[santri.status] ?? "neutral"}>
+                    <Badge variant={santri.status === "Perlu Verifikasi" ? "neutral" : capaianVariant[santri.status] ?? "neutral"}>
                       {santri.status}
                     </Badge>
                   </TableCell>

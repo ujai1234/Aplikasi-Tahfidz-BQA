@@ -1,6 +1,6 @@
 // @ts-nocheck
 import { Router } from "express";
-import { and, asc, desc, eq, gte, lt } from "drizzle-orm";
+import { and, asc, desc, eq, gte, lt, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "../db";
 import {
@@ -14,11 +14,8 @@ import {
   compareDateThenCreatedDesc,
   computeTargetJuz,
   isSantriAktif,
-  isTasmiLulus,
   matchesHalqah,
   normalizeHalqahKey,
-  normalizePredikat,
-  normalizeStatusCapaian,
   normalizeTingkatan,
   parseEvaluasiNotes,
   resolveSantriHalqah,
@@ -31,9 +28,48 @@ import { wibParts } from "../lib/wib";
 
 export const dashboardRouter = Router();
 
+  function isCalendarDay(date: string) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    const value = new Date(date + "T00:00:00Z");
+    return Number.isFinite(value.getTime()) && value.toISOString().slice(0, 10) === date;
+  }
+
+  function mondayWeek(date: string) {
+    const monday = new Date(date + "T00:00:00Z");
+    monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+    const toDate = (n: number) => new Date(monday.getTime() + n * 86_400_000).toISOString().slice(0, 10);
+    return { start: toDate(0), last: toDate(6), end: toDate(7) };
+  }
+
+  const statusKey = (value: unknown) => String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+
+  function evaluationStatus(value: unknown) {
+    const key = statusKey(value);
+    if (key === "tuntas" || key === "tuntas target") return "Tuntas";
+    if (key === "sedang" || key === "sedang proses" || key === "sedang process") return "Sedang";
+    if (key === "recovery") return "Recovery";
+    return "Perlu Verifikasi";
+  }
+
+  function tasmiPredicate(value: unknown) {
+    const key = statusKey(value);
+    if (key === "mumtaz") return "Mumtaz";
+    if (key === "jayyid jiddan") return "Jayyid Jiddan";
+    if (key === "jayyid") return "Jayyid";
+    if (key === "rasib") return "Rasib";
+    return "Predikat belum valid";
+  }
+
+  function tasmiResult(value: unknown) {
+    const key = statusKey(value);
+    if (["true", "1", "lulus"].includes(key)) return "Lulus";
+    if (["false", "0", "tidak lulus"].includes(key)) return "Tidak Lulus";
+    return "Perlu Verifikasi";
+  }
+
   const dashboardQuerySchema = z.object({
-    mode: z.enum(["all", "today", "date", "month", "year"]).optional(),
-    tanggal: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Format tanggal YYYY-MM-DD").optional(),
+    mode: z.enum(["all", "today", "date", "week", "month", "year"]).optional(),
+    tanggal: z.string().refine(isCalendarDay, "Tanggal kalender tidak valid").optional(),
     bulan: z.coerce.number().int().min(1).max(12).optional(),
     tahun: z.coerce.number().int().min(2020).max(2040).optional(),
     halqah: z.string().optional(),
@@ -112,7 +148,7 @@ export const dashboardRouter = Router();
     const currentMonthNum = Number(currentMonthStr);
 
     // Determine effective filter mode
-    let mode: "all" | "today" | "date" | "month" | "year" = query.mode ?? "all";
+    let mode: "all" | "today" | "date" | "week" | "month" | "year" = query.mode ?? "all";
     if (!query.mode) {
       if (query.tanggal) mode = "date";
       else if (query.bulan && query.tahun) mode = "month";
@@ -123,6 +159,7 @@ export const dashboardRouter = Router();
     let targetDate: string | null = null;
     let targetMonth: number | null = null;
     let targetYear: number | null = null;
+    let week: ReturnType<typeof mondayWeek> | null = null;
     let monthPrefix: string | null = null;
     let yearPrefix: string | null = null;
 
@@ -132,6 +169,9 @@ export const dashboardRouter = Router();
     } else if (mode === "date") {
       targetDate = query.tanggal ?? today;
       filterLabel = formatTanggalIndo(targetDate);
+    } else if (mode === "week") {
+      week = mondayWeek(query.tanggal ?? today);
+      filterLabel = `Pekan ${week.start} s.d. ${week.last} (WIB)`;
     } else if (mode === "month") {
       targetMonth = query.bulan ? Number(query.bulan) : currentMonthNum;
       targetYear = query.tahun ? Number(query.tahun) : currentYearNum;
@@ -155,12 +195,15 @@ export const dashboardRouter = Router();
         aktif: isSantriAktif(s.statusAktif),
       }));
 
-    // Build dual-index lookup map (by id and nis)
-    const allSantriMap = new Map<string, (typeof allMasterSantri)[number]>();
-    for (const s of allMasterSantri) {
-      if (s.id != null) allSantriMap.set(toLookupKey(s.id), s);
-      if (s.nis != null) allSantriMap.set(toLookupKey(s.nis), s);
+    // Prefer the actual foreign key, then a unique legacy NIS. Keep both
+    // namespaces separate so one student's NIS cannot replace another's ID.
+    const byId = new Map(allMasterSantri.map(student => [student.id, student]));
+    const byNis = new Map<string, (typeof allMasterSantri)[number] | null>();
+    for (const student of allMasterSantri) {
+      const key = toLookupKey(student.nis);
+      if (key) byNis.set(key, byNis.has(key) ? null : student);
     }
+    const resolveStudent = (value: unknown) => byId.get(String(value ?? "").trim()) ?? byNis.get(toLookupKey(value)) ?? null;
 
     const santriRows = allMasterSantri
       .filter((s) => {
@@ -170,55 +213,35 @@ export const dashboardRouter = Router();
       })
       .sort((a, b) => a.resolvedHalqah.localeCompare(b.resolvedHalqah) || a.nama.localeCompare(b.nama));
 
-    const santriMap = new Map<string, (typeof santriRows)[number]>();
-    for (const s of santriRows) {
-      if (s.id != null) santriMap.set(toLookupKey(s.id), s);
-      if (s.nis != null) santriMap.set(toLookupKey(s.nis), s);
+    const inPeriod = (tanggal: string) => {
+      if (!isCalendarDay(tanggal)) return false;
+      if (targetDate) return tanggal === targetDate;
+      if (week) return tanggal >= week.start && tanggal < week.end;
+      if (monthPrefix) return tanggal.startsWith(monthPrefix + "-");
+      if (yearPrefix) return tanggal.startsWith(yearPrefix);
+      return true;
+    };
+    const inHalqah = (row: { santriId: string }) => {
+      if (!scopedHalqah) return true;
+      const student = resolveStudent(row.santriId);
+      return student != null && matchesHalqah(student.resolvedHalqah, scopedHalqah);
+    };
+    const scopedEvaluasiRows = db.select().from(dataSantri).all()
+      .filter(row => inPeriod(row.tanggal) && inHalqah(row)).sort(compareDateThenCreatedDesc);
+    function latestForStudent<T extends { santriId: string }>(rows: T[]) {
+      const newest = new Map<string, T>();
+      for (const row of rows) {
+        const student = resolveStudent(row.santriId);
+        if (student && !newest.has(student.id)) newest.set(student.id, row);
+      }
+      return newest;
     }
-
-    const allEvaluasiRows = db
-      .select()
-      .from(dataSantri)
-      .all()
-      .sort(compareDateThenCreatedDesc);
-
-    // Filter evaluations based on active period
-    const dateFilteredEvaluasi = allEvaluasiRows.filter((row) => {
-      if (mode === "today" || mode === "date") {
-        return row.tanggal === targetDate;
-      }
-      if (mode === "month") {
-        return monthPrefix ? row.tanggal.startsWith(monthPrefix) : true;
-      }
-      if (mode === "year") {
-        return yearPrefix ? row.tanggal.startsWith(yearPrefix) : true;
-      }
-      return true; // mode === "all"
-    });
-
-    const scopedEvaluasiRows = scopedHalqah
-    ? dateFilteredEvaluasi.filter((row) => {
-          const s = allSantriMap.get(toLookupKey(row.santriId));
-          return s ? matchesHalqah(s.resolvedHalqah, scopedHalqah) : false;
-        })
-    : dateFilteredEvaluasi;
-
-    const latestBySantri = new Map<string, (typeof allEvaluasiRows)[number]>();
-    for (const row of scopedEvaluasiRows) {
-      const rowKey = toLookupKey(row.santriId);
-      if (!latestBySantri.has(rowKey)) latestBySantri.set(rowKey, row);
-      const s = allSantriMap.get(rowKey);
-      if (s) {
-        const sIdKey = toLookupKey(s.id);
-        const sNisKey = toLookupKey(s.nis);
-        if (!latestBySantri.has(sIdKey)) latestBySantri.set(sIdKey, row);
-        if (!latestBySantri.has(sNisKey)) latestBySantri.set(sNisKey, row);
-      }
-    }
+    const latestBySantri = latestForStudent(scopedEvaluasiRows);
 
     let tuntas = 0;
     let sedang = 0;
     let recovery = 0;
+    let evaluasiPerluVerifikasi = 0;
     const belumEvaluasi: Array<{ nis: string; nama: string; halqah: string; tingkat: number }> = [];
     const perluPerhatian: Array<{
       nis: string;
@@ -232,19 +255,18 @@ export const dashboardRouter = Router();
     }> = [];
 
     for (const santri of santriRows) {
-      const sIdKey = toLookupKey(santri.id);
-      const sNisKey = toLookupKey(santri.nis);
-      const latest = latestBySantri.get(sIdKey) || latestBySantri.get(sNisKey);
+      const latest = latestBySantri.get(santri.id);
       if (!latest) {
         belumEvaluasi.push({ nis: santri.nis, nama: santri.nama, halqah: santri.resolvedHalqah, tingkat: santri.resolvedTingkatan });
         continue;
       }
-      const status = normalizeStatusCapaian(latest.statusCapaian);
+      const status = evaluationStatus(latest.statusCapaian);
       if (status === "Tuntas") tuntas += 1;
       else if (status === "Sedang") sedang += 1;
       else if (status === "Recovery") recovery += 1;
+      else evaluasiPerluVerifikasi += 1;
 
-      if (status === "Recovery" || status === "Sedang") {
+      if (status !== "Tuntas") {
         const parsed = parseEvaluasiNotes(latest.penyebab, status);
         perluPerhatian.push({
           nis: santri.nis,
@@ -259,86 +281,44 @@ export const dashboardRouter = Router();
       }
     }
 
-    // Tasmi calculation
-    const allTasmiRows = db
-      .select()
-      .from(dataTasmi)
-      .all()
-      .sort(compareDateThenCreatedDesc);
-
-    const dateFilteredTasmi = allTasmiRows.filter((t) => {
-      if (mode === "today" || mode === "date") {
-        return t.tanggal === targetDate;
-      }
-      if (mode === "month") {
-        return monthPrefix ? t.tanggal.startsWith(monthPrefix) : true;
-      }
-      if (mode === "year") {
-        return yearPrefix ? t.tanggal.startsWith(yearPrefix) : true;
-      }
-      return true; // mode === "all"
-    });
-
-    const filteredTasmi = scopedHalqah
-    ? dateFilteredTasmi.filter((t) => {
-          const s = allSantriMap.get(toLookupKey(t.santriId));
-          return s ? matchesHalqah(s.resolvedHalqah, scopedHalqah) : false;
-        })
-    : dateFilteredTasmi;
-
-    const latestTasmiBySantri = new Map<string, (typeof allTasmiRows)[number]>();
-    for (const t of filteredTasmi) {
-      const tKey = toLookupKey(t.santriId);
-      const s = allSantriMap.get(tKey);
-      if (!s || !santriMap.has(toLookupKey(s.id))) continue;
-
-      if (!latestTasmiBySantri.has(tKey)) latestTasmiBySantri.set(tKey, t);
-      const sIdKey = toLookupKey(s.id);
-      const sNisKey = toLookupKey(s.nis);
-      if (!latestTasmiBySantri.has(sIdKey)) latestTasmiBySantri.set(sIdKey, t);
-      if (!latestTasmiBySantri.has(sNisKey)) latestTasmiBySantri.set(sNisKey, t);
-    }
-
+    // Read the saved SQLite value without Drizzle's boolean coercion:
+    // invalid legacy values must not silently become "Tidak Lulus".
+    const filteredTasmi = db.select({
+      id: dataTasmi.id, tanggal: dataTasmi.tanggal, santriId: dataTasmi.santriId,
+      jenisTasmi: dataTasmi.jenisTasmi, nilai: dataTasmi.nilai, predikat: dataTasmi.predikat,
+      statusKelulusan: sql<unknown>`${dataTasmi.statusKelulusan}`,
+      penguji: dataTasmi.penguji, createdAt: dataTasmi.createdAt,
+    }).from(dataTasmi).all().filter(row => inPeriod(row.tanggal) && inHalqah(row)).sort(compareDateThenCreatedDesc);
+    const latestTasmiBySantri = latestForStudent(filteredTasmi);
+    const predikatCounts = new Map(["Mumtaz", "Jayyid Jiddan", "Jayyid", "Rasib", "Predikat belum valid"].map(name => [name, 0]));
     let tasmiLulus = 0;
-    let mumtazCount = 0;
-    let jayyidJiddanCount = 0;
-    let jayyidCount = 0;
-    let rasibCount = 0;
+    let tasmiTidakLulus = 0;
+    let tasmiPerluVerifikasi = 0;
+    let testedCount = 0;
+    for (const santri of santriRows) {
+      const latest = latestTasmiBySantri.get(santri.id);
+      if (!latest) continue;
+      testedCount += 1;
+      const result = tasmiResult(latest.statusKelulusan);
+      if (result === "Lulus") tasmiLulus += 1;
+      else if (result === "Tidak Lulus") tasmiTidakLulus += 1;
+      else tasmiPerluVerifikasi += 1;
+      const predicate = tasmiPredicate(latest.predikat);
+      predikatCounts.set(predicate, (predikatCounts.get(predicate) ?? 0) + 1);
+    }
+    const tasmiWithValidResult = tasmiLulus + tasmiTidakLulus;
+    const persenLulusTasmi = tasmiWithValidResult ? Math.round((tasmiLulus / tasmiWithValidResult) * 100) : null;
+    const rekapPredikat = [...predikatCounts].filter(([name, count]) => name !== "Predikat belum valid" || count > 0)
+      .map(([name, count]) => ({ name, count }));
 
-      for (const santri of santriRows) {
-        const sIdKey = toLookupKey(santri.id);
-        const sNisKey = toLookupKey(santri.nis);
-        const t = latestTasmiBySantri.get(sIdKey) || latestTasmiBySantri.get(sNisKey);
-        if (!t) continue;
-
-        if (isTasmiLulus(t.statusKelulusan)) tasmiLulus += 1;
-
-        const predikat = normalizePredikat(t.predikat);
-        if (predikat === "Mumtaz") mumtazCount += 1;
-        else if (predikat === "Jayyid Jiddan") jayyidJiddanCount += 1;
-        else if (predikat === "Jayyid") jayyidCount += 1;
-        else if (predikat === "Rasib") rasibCount += 1;
-      }
-
-      const testedCount = mumtazCount + jayyidJiddanCount + jayyidCount + rasibCount;
-      const belumUjianCount = Math.max(0, santriRows.length - testedCount);
-      const persenLulusTasmi = testedCount > 0 ? Math.round((tasmiLulus / testedCount) * 100) : 0;
-
-      const rekapPredikat = [
-        { name: "Mumtaz", count: mumtazCount },
-        { name: "Jayyid Jiddan", count: jayyidJiddanCount },
-        { name: "Jayyid", count: jayyidCount },
-        { name: "Rasib", count: rasibCount },
-        { name: "Belum Ujian", count: belumUjianCount },
-      ];
-
-      const totalSantriCount = santriRows.length || 1;
-      const persentaseCapaian = [
-        { name: "Tuntas Target", count: tuntas, color: "#10b981" },
-        { name: "Sedang Proses", count: sedang, color: "#f59e0b" },
-        { name: "Recovery", count: recovery, color: "#ef4444" },
-        { name: "Belum Dievaluasi", count: belumEvaluasi.length, color: "#94a3b8" },
-      ].map((item) => ({ ...item, percent: Math.round((item.count / totalSantriCount) * 100) }));
+    const totalSantriCount = santriRows.length;
+    const persentaseCapaian = [
+      { name: "Tuntas target", count: tuntas, color: "#0f766e" },
+      { name: "Sedang proses", count: sedang, color: "#64748b" },
+      { name: "Recovery", count: recovery, color: "#b45309" },
+      { name: "Belum dievaluasi", count: belumEvaluasi.length, color: "#cbd5e1" },
+      ...(evaluasiPerluVerifikasi ? [{ name: "Status perlu verifikasi", count: evaluasiPerluVerifikasi, color: "#be123c" }] : []),
+    ].map(item => ({ ...item, percent: totalSantriCount ? Math.round(item.count / totalSantriCount * 100) : null }));
 
       const { current: presensiSession, message: bannerMessage } = presensiDisplay(now, settings);
 
@@ -359,10 +339,10 @@ export const dashboardRouter = Router();
         .where(clause)
         .orderBy(desc(absensiUstadz.tanggal), desc(absensiUstadz.jam), desc(absensiUstadz.createdAt), desc(absensiUstadz.id))
         .all().filter(inAttendanceScope);
-      const rangeStart = monthPrefix ? `${monthPrefix}-01` : yearPrefix ? `${yearPrefix}01-01` : null;
-      const rangeEnd = monthPrefix
+      const rangeStart = week?.start ?? (monthPrefix ? `${monthPrefix}-01` : yearPrefix ? `${yearPrefix}01-01` : null);
+      const rangeEnd = week?.end ?? (monthPrefix
         ? targetMonth === 12 ? `${targetYear + 1}-01-01` : `${targetYear}-${String(targetMonth + 1).padStart(2, "0")}-01`
-        : yearPrefix ? `${targetYear + 1}-01-01` : null;
+        : yearPrefix ? `${targetYear + 1}-01-01` : null);
       const rekapRows = loadAttendance(targetDate ? dateClause(targetDate)
         : rangeStart && rangeEnd
           ? and(attendanceIdentity, gte(absensiUstadz.tanggal, rangeStart), lt(absensiUstadz.tanggal, rangeEnd))
@@ -493,6 +473,7 @@ export const dashboardRouter = Router();
           tuntas: number;
           sedang: number;
           recovery: number;
+          perluVerifikasi: number;
         }
       >();
 
@@ -508,6 +489,7 @@ export const dashboardRouter = Router();
             tuntas: 0,
             sedang: 0,
             recovery: 0,
+            perluVerifikasi: 0,
           };
           halqahBuckets.set(key, bucket);
         }
@@ -519,25 +501,25 @@ export const dashboardRouter = Router();
         if (!bucket) continue;
         bucket.totalSantri += 1;
 
-        const sId = toLookupKey(santri.id);
-        const sNis = toLookupKey(santri.nis);
-        const latest = latestBySantri.get(sId) || latestBySantri.get(sNis);
+        const latest = latestBySantri.get(santri.id);
         if (!latest) continue;
-        const status = normalizeStatusCapaian(latest.statusCapaian);
+        const status = evaluationStatus(latest.statusCapaian);
         if (status === "Tuntas") bucket.tuntas += 1;
         else if (status === "Sedang") bucket.sedang += 1;
         else if (status === "Recovery") bucket.recovery += 1;
+        else bucket.perluVerifikasi += 1;
       }
 
       const capaianHalqah = [...halqahBuckets.values()]
         .map((b) => {
-          const totalEvaluasi = b.tuntas + b.sedang + b.recovery;
+          const totalEvaluasi = b.tuntas + b.sedang + b.recovery + b.perluVerifikasi;
           return {
             name: b.name,
-            value: totalEvaluasi > 0 ? Math.round((b.tuntas / totalEvaluasi) * 100) : 0,
+            value: totalEvaluasi > 0 ? Math.round((b.tuntas / b.totalSantri) * 100) : null,
             tuntas: b.tuntas,
             sedang: b.sedang,
             recovery: b.recovery,
+            perluVerifikasi: b.perluVerifikasi,
             totalEvaluasi,
             totalSantri: b.totalSantri,
           };
@@ -558,8 +540,8 @@ export const dashboardRouter = Router();
       const attentionPage = paginate(perluPerhatian, query.perhatianPage);
       const unevaluatedPage = paginate(belumEvaluasi, query.belumEvaluasiPage);
       const evaluasiTerbaru = evalPage.data.map((row) => {
-        const santri = allSantriMap.get(toLookupKey(row.santriId));
-        const statusCapaian = normalizeStatusCapaian(row.statusCapaian);
+        const santri = resolveStudent(row.santriId);
+        const statusCapaian = evaluationStatus(row.statusCapaian);
         const parsed = parseEvaluasiNotes(row.penyebab, statusCapaian);
         return {
           id: row.id,
@@ -577,7 +559,7 @@ export const dashboardRouter = Router();
       });
 
       const tasmiTerbaru = examPage.data.map((row) => {
-        const santri = allSantriMap.get(toLookupKey(row.santriId));
+        const santri = resolveStudent(row.santriId);
         return {
           id: row.id,
           tanggal: row.tanggal,
@@ -587,8 +569,8 @@ export const dashboardRouter = Router();
           tingkatan: santri?.resolvedTingkatan ?? 1,
           jenisTasmi: row.jenisTasmi,
           nilai: row.nilai,
-          predikat: normalizePredikat(row.predikat),
-          statusKelulusan: isTasmiLulus(row.statusKelulusan) ? "Lulus" : "Tidak Lulus",
+          predikat: tasmiPredicate(row.predikat),
+          statusKelulusan: tasmiResult(row.statusKelulusan),
           penguji: row.penguji,
         };
       });
@@ -614,17 +596,15 @@ export const dashboardRouter = Router();
         let uTuntas = 0;
         let uPerhatian = 0;
         for (const s of mySantri) {
-          const sId = toLookupKey(s.id);
-          const sNis = toLookupKey(s.nis);
-          const latest = latestBySantri.get(sId) || latestBySantri.get(sNis);
+          const latest = latestBySantri.get(s.id);
           if (!latest) continue;
-          const st = normalizeStatusCapaian(latest.statusCapaian);
+          const st = evaluationStatus(latest.statusCapaian);
           if (st === "Tuntas") uTuntas += 1;
           else uPerhatian += 1;
         }
 
         const matchGroup = (row: { santriId: string }) => {
-          const student = allSantriMap.get(toLookupKey(row.santriId));
+          const student = resolveStudent(row.santriId);
           return !!student && !!u.halqah && matchesHalqah(student.resolvedHalqah, u.halqah);
         };
         const uniqueName = !!uNameLower && frequency.get(uNameLower) === 1;
@@ -659,7 +639,11 @@ export const dashboardRouter = Router();
       res.json({
         filterInfo: {
           mode,
-          tanggal: targetDate,
+          tanggal: targetDate ?? (mode === "week" ? query.tanggal ?? today : null),
+          ...(isSupervisor ? {
+            evaluasiTanpaSantri: scopedEvaluasiRows.filter(row => !resolveStudent(row.santriId)).length,
+            tasmiTanpaSantri: filteredTasmi.filter(row => !resolveStudent(row.santriId)).length,
+          } : {}),
           bulan: targetMonth,
           tahun: targetYear,
           halqah: scopedHalqah ?? null,
@@ -678,6 +662,10 @@ export const dashboardRouter = Router();
         stats: {
           totalSantri: santriRows.length,
           belumEvaluasi: belumEvaluasi.length,
+          evaluatedCount: totalSantriCount - belumEvaluasi.length,
+          evaluasiPerluVerifikasi,
+          tasmiPerluVerifikasi,
+          tasmiWithValidResult,
           tuntas,
           sedang,
           recovery,

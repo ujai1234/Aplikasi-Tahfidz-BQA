@@ -1,84 +1,44 @@
-import { Award } from "lucide-react";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LinkMore } from "@/components/ui/link-more";
 
-export function RekapTasmiChart({
-  data = [],
-}: {
+export function RekapTasmiChart({ data = [], tested, passed, results, needsReview }: {
   data?: Array<{ name: string; count: number }>;
+  tested: number;
+  passed: number;
+  results: number;
+  needsReview: number;
 }) {
-  const defaultItems = [
-    { name: "Mumtaz", count: 0 },
-    { name: "Jayyid Jiddan", count: 0 },
-    { name: "Jayyid", count: 0 },
-    { name: "Rasib", count: 0 },
-    { name: "Belum Ujian", count: 0 },
-  ];
-
-  const items = data.length > 0 ? data : defaultItems;
-  const maxCount = Math.max(...items.map((i) => i.count), 1);
-
   return (
-    <Card className="h-full">
+    <Card className="min-w-0">
       <CardHeader className="border-b border-line pb-3.5">
-        <div className="flex items-center gap-2">
-          <Award className="size-4 text-amber-500" />
-          <CardTitle className="text-[14.5px] font-bold text-ink">
-            Rekap Predikat Tasmi&apos; Akhir
-          </CardTitle>
+        <div>
+          <CardTitle>Hasil Tasmi’</CardTitle>
+          <CardDescription>Tasmi’ terakhir per santri aktif, seluruh jenis ujian dalam periode terpilih.</CardDescription>
         </div>
+        <CardAction><LinkMore href="/tasmi">Tasmi’</LinkMore></CardAction>
       </CardHeader>
-      <CardContent className="py-6">
-        <div className="flex items-stretch gap-3">
-          {/* Y Axis scale */}
-          <div className="flex flex-col justify-between py-1 text-right text-[11px] font-bold text-slate-400 w-4">
-            <span>{maxCount}</span>
-            <span>{Math.round(maxCount / 2)}</span>
-            <span>0</span>
-          </div>
-
-          {/* Bars container */}
-          <div className="flex-1 flex items-end gap-2.5 h-48 border-b border-l border-slate-200 pl-2 pb-1">
-            {items.map((item, idx) => {
-              const heightPercent = maxCount > 0 ? (item.count / maxCount) * 100 : 0;
-              const barColor =
-                item.name === "Mumtaz"
-                  ? "bg-emerald-500"
-                  : item.name === "Jayyid Jiddan"
-                  ? "bg-teal-500"
-                  : item.name === "Jayyid"
-                  ? "bg-blue-500"
-                  : item.name === "Rasib"
-                  ? "bg-rose-500"
-                  : "bg-slate-300";
-
-              return (
-                <div
-                  key={item.name}
-                  className="flex-1 flex flex-col items-center justify-end h-full group"
-                >
-                  <span className="text-[11px] font-bold text-slate-600 mb-1 opacity-80 group-hover:opacity-100">
-                    {item.count}
+      <CardContent className="space-y-4">
+        {!tested ? <p className="text-sm text-muted-foreground">Belum ada hasil Tasmi’ santri aktif pada periode ini.</p> : (
+          <>
+            <p className="text-sm font-semibold text-ink">
+              {results > 0 ? `${passed} dari ${results} hasil valid lulus` : "Belum ada hasil kelulusan yang valid"} · {tested} santri diuji
+            </p>
+            <ul className="space-y-2">
+              {data.map(item => (
+                <li key={item.name} className="grid grid-cols-[minmax(0,9rem)_1fr_2.25rem] items-center gap-2 text-sm">
+                  <span>{item.name}</span>
+                  <span aria-hidden="true" className="h-2.5 overflow-hidden rounded-full bg-slate-100">
+                    <span className={`block h-full rounded-full ${item.name === "Rasib" ? "bg-amber-700" : "bg-teal-700"}`}
+                      style={{ width: `${item.count / tested * 100}%` }} />
                   </span>
-                  <div
-                    className={`w-full max-w-12 rounded-t-md ${barColor} transition-all duration-500 group-hover:brightness-110 shadow-xs`}
-                    style={{
-                      height: `${Math.max(heightPercent, 3)}%`,
-                      animationDelay: `${idx * 80}ms`,
-                    }}
-                  />
-                  <span className="truncate w-full text-center text-[10.5px] font-semibold text-slate-500 mt-2 block" title={item.name}>
-                    {item.name}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+                  <strong className="text-right tabular-nums">{item.count}</strong>
+                </li>
+              ))}
+            </ul>
+            <p className="text-xs text-muted-foreground">Panjang batang dibandingkan dengan jumlah santri yang diuji, bukan seluruh santri aktif.</p>
+            {needsReview > 0 && <p className="text-xs font-medium text-amber-800">{needsReview} status kelulusan perlu diverifikasi dan tidak dihitung dalam persentase lulus.</p>}
+          </>
+        )}
       </CardContent>
     </Card>
   );

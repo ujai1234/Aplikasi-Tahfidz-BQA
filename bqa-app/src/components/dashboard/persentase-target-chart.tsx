@@ -1,88 +1,44 @@
-import { Globe } from "lucide-react";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { LinkMore } from "@/components/ui/link-more";
 
 export function PersentaseTargetChart({
-  data = [],
+  data = [], evaluated, totalSantri,
 }: {
-  data?: Array<{ name: string; count: number; percent: number; color: string }>;
+  data?: Array<{ name: string; count: number; percent: number | null; color: string }>;
+  evaluated: number;
+  totalSantri: number;
 }) {
-  const defaultItems = [
-    { name: "Tuntas Target", count: 0, percent: 0, color: "#10b981" },
-    { name: "Sedang Process", count: 0, percent: 0, color: "#f59e0b" },
-    { name: "Recovery", count: 0, percent: 0, color: "#ef4444" },
-    { name: "Belum Dievaluasi", count: 0, percent: 0, color: "#94a3b8" },
-  ];
-
-  const items = data.length > 0 ? data : defaultItems;
-  const total = items.reduce((sum, item) => sum + item.count, 0);
-
+  const missing = Math.max(0, totalSantri - evaluated);
   return (
-    <Card className="h-full">
+    <Card className="min-w-0">
       <CardHeader className="border-b border-line pb-3.5">
-        <div className="flex items-center gap-2">
-          <Globe className="size-4 text-emerald-600" />
-          <CardTitle className="text-[14.5px] font-bold text-ink">
-            Persentase Capaian Target Santri
-          </CardTitle>
+        <div>
+          <CardTitle>Evaluasi santri</CardTitle>
+          <CardDescription>Evaluasi terakhir per santri aktif dalam periode terpilih.</CardDescription>
         </div>
+        <CardAction><LinkMore href="/evaluasi">Evaluasi</LinkMore></CardAction>
       </CardHeader>
-      <CardContent className="flex flex-col justify-between py-6">
-        <div className="space-y-6">
-          {/* Progress Stack Bar */}
-          <div className="space-y-2">
-            <div className="flex h-7 w-full overflow-hidden rounded-xl bg-slate-100 p-1 shadow-inner">
-              {items.map((item) => {
-                const widthPct = total > 0 ? (item.count / total) * 100 : 0;
-                return (
-                  <div
-                    key={item.name}
-                    className="h-full transition-all duration-500 first:rounded-l-lg last:rounded-r-lg"
-                    style={{
-                      width: `${widthPct}%`,
-                      backgroundColor: item.color,
-                    }}
-                    title={`${item.name}: ${item.count} (${item.percent}%)`}
-                  />
-                );
-              })}
+      <CardContent className="space-y-4">
+        {totalSantri === 0 ? <p className="text-sm text-muted-foreground">Tidak ada santri aktif dalam pilihan ini.</p> : (
+          <>
+            <p className="text-sm font-semibold text-ink">{evaluated} dari {totalSantri} santri sudah dievaluasi</p>
+            <div aria-hidden="true" className="flex h-3 w-full overflow-hidden rounded-full bg-slate-100">
+              {data.filter(item => item.count > 0).map(item => (
+                <div key={item.name} className="h-full" style={{ width: `${item.count / totalSantri * 100}%`, backgroundColor: item.color }} />
+              ))}
             </div>
-          </div>
-
-          {/* Breakdown cards */}
-          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
-            {items.map((item) => (
-              <div
-                key={item.name}
-                className="rounded-xl border border-line bg-[#fbfdfc] p-3 text-center transition-all hover:bg-white hover:shadow-sm"
-              >
-                <span
-                  className="inline-block size-2.5 rounded-full mb-1"
-                  style={{ backgroundColor: item.color }}
-                />
-                <p className="text-xs font-semibold text-muted-foreground">{item.name}</p>
-                <p className="text-lg font-extrabold text-ink">{item.count}</p>
-                <p className="text-[11px] font-medium" style={{ color: item.color }}>
-                  {item.percent}%
-                </p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* Legend */}
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-5 pt-3 border-t border-slate-100 text-xs font-semibold text-muted-foreground">
-          {items.map((item) => (
-            <div key={item.name} className="flex items-center gap-2">
-              <span className="size-3 rounded-xs" style={{ backgroundColor: item.color }} />
-              <span>{item.name}</span>
-            </div>
-          ))}
-        </div>
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {data.map(item => (
+                <li key={item.name} className="flex items-center gap-2 text-sm">
+                  <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: item.color }} />
+                  <span className="flex-1">{item.name}</span>
+                  <strong className="tabular-nums">{item.count}</strong>
+                </li>
+              ))}
+            </ul>
+            {missing > 0 && <p className="text-xs text-muted-foreground">{missing} santri belum memiliki catatan pada periode ini. Cek tindak lanjut di bawah.</p>}
+          </>
+        )}
       </CardContent>
     </Card>
   );
