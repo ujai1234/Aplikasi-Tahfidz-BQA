@@ -4,11 +4,12 @@ type Part = { label: string; count: number };
 const numberFormat = new Intl.NumberFormat("id-ID");
 const percentFormat = new Intl.NumberFormat("id-ID", { style: "percent", maximumFractionDigits: 1 });
 
-export function CompositionPie({ title, primary, remainder, denominator }: {
+export function CompositionPie({ title, primary, remainder, denominator, donut = false }: {
   title: string;
   primary: Part;
   remainder: Part;
   denominator: string;
+  donut?: boolean;
 }) {
   const total = primary.count + remainder.count;
   const hasData = [primary.count, remainder.count, total].every(Number.isSafeInteger)
@@ -24,13 +25,16 @@ export function CompositionPie({ title, primary, remainder, denominator }: {
         <CardDescription>{denominator}</CardDescription>
       </figcaption>
       {hasData ? (
-        <div className="grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[6rem_minmax(0,1fr)]">
+        <div className={donut ? "grid gap-4" : "grid grid-cols-[5rem_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[6rem_minmax(0,1fr)]"}>
           {/* The legend carries the values for all readers, including when a slice is zero. */}
-          <svg viewBox="0 0 96 96" aria-hidden="true" className="w-full">
+          <svg viewBox="0 0 96 96" aria-hidden="true" className={donut ? "mx-auto w-36 max-w-full drop-shadow-sm" : "w-full"}>
             <circle cx="48" cy="48" r="43" fill="#cbd5e1" />
             {share === 1 ? <circle cx="48" cy="48" r="43" fill="#0f766e" /> :
               share > 0 ? <path d={`M 48 48 L 48 5 A 43 43 0 ${share > 0.5 ? 1 : 0} 1 ${endX} ${endY} Z`}
                 fill="#0f766e" stroke="currentColor" strokeWidth="1.5" className="text-card" /> : null}
+            {donut && <><circle cx="48" cy="48" r="27" className="fill-card" />
+              <text x="48" y="51" textAnchor="middle" className="fill-ink text-[13px] font-bold">{percentFormat.format(share)}</text>
+            </>}
           </svg>
           <ul className="space-y-2.5 text-sm">
             {[primary, remainder].map((part, index) => (

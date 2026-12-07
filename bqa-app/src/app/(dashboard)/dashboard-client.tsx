@@ -5,11 +5,9 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import {
   AlertTriangle,
-  Award,
   BookOpen,
   Calendar,
   CalendarDays,
-  CheckCircle2,
   Clock3,
   Filter,
   Layers,
@@ -19,8 +17,6 @@ import {
   Sparkles,
   Sun,
   Unlock,
-  UserCheck,
-  Users,
 } from "lucide-react";
 import {
   Card,
@@ -51,6 +47,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { OverviewKpis } from "@/components/dashboard/overview-kpis";
 import { PersentaseTargetChart } from "@/components/dashboard/persentase-target-chart";
 import { TrenPekananChart } from "@/components/dashboard/tren-pekanan-chart";
 import { RekapTasmiChart } from "@/components/dashboard/rekap-tasmi-chart";
@@ -201,6 +198,7 @@ export function DashboardClient() {
   const todayFormatted = useMemo(() => tanggalIndoFormat(new Date()), []);
   const [selectedPresensiTab, setSelectedPresensiTab] = useState<string | null>(null);
   const [selectedInputTab, setSelectedInputTab] = useState<string | null>(null);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
     // Filter States
     const now = useMemo(() => new Date(), []);
@@ -339,69 +337,35 @@ const defaultInputTab =
         : "evaluasi";
 const activeInputTab = selectedInputTab ?? defaultInputTab;
 const distMap = new Map(distribusiHalqah.map((d) => [d.name, d]));
+const scope = data.filterInfo?.halqah ?? (isSupervisor ? "Semua halqah" : user?.halqah || "Halqah saya");
+const evaluated = stats.evaluatedCount ?? stats.totalSantri - (stats.belumEvaluasi ?? 0);
+const missingEval = stats.belumEvaluasi ?? Math.max(0, stats.totalSantri - evaluated);
+const tasmiReview = stats.tasmiPerluVerifikasi ?? 0;
 
 return (
   <div className="space-y-5">
-    {/* Top Header Row */}
-    <div className="flex flex-wrap items-center justify-between gap-4">
-      <div>
-        <h1 className="font-display text-2xl font-extrabold tracking-tight text-ink sm:text-3xl">
-          Dashboard Overview
-        </h1>
-        <p className="text-xs text-muted-foreground mt-0.5">
-          {user?.nama ? `Assalamu'alaikum, ${user.nama}` : "Monitoring & Evaluasi Tahfidz"}
-          {user?.halqah ? ` · ${user.halqah}` : ""}
-        </p>
-      </div>
-
-        {/* Date & Period Indicator */}
-        <div className="flex flex-wrap items-center gap-2">
-          {isCustomFilter && (
-            <Badge
-              variant="outline"
-              className="border-emerald-300 bg-emerald-50 text-emerald-800 font-semibold px-2.5 py-1 text-xs"
-            >
-              Filter: {data.filterInfo?.label || mode}
-            </Badge>
-          )}
-          <div className="flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50/80 px-3.5 py-1.5 text-xs font-bold text-emerald-800 shadow-2xs">
-            <Calendar className="size-3.5 text-emerald-600" />
-            <span>{todayFormatted}</span>
-          </div>
+    <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-card p-4 shadow-sm sm:px-5">
+      <div className="flex min-w-0 items-start gap-3">
+        <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-linear-to-br from-teal-600 to-emerald-800 text-white shadow-sm">
+          <BookOpen aria-hidden="true" className="size-5" />
+        </div>
+        <div className="min-w-0">
+          <p className="text-[10px] font-bold tracking-[0.12em] text-teal-800 uppercase dark:text-teal-300">Dashboard Overview</p>
+          <h1 className="font-display text-xl font-extrabold tracking-tight text-ink sm:text-[1.75rem]">Monitoring Tahfidz</h1>
+          <p className="mt-0.5 text-xs text-muted-foreground">{isSupervisor ? "Ringkasan pengawas" : "Ringkasan halqah Anda"} · {scope}</p>
         </div>
       </div>
-
-      {/* Presensi Status Alert Banner */}
-      <div
-        className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 shadow-2xs transition-all ${isPresensiOpen
-            ? "border-emerald-200 bg-emerald-50/70 text-emerald-900"
-            : "border-rose-200 bg-rose-50/80 text-rose-900"
-          }`}
-      >
-        <div className="flex items-center gap-2.5">
-          {isPresensiOpen ? (
-            <Unlock className="size-4.5 text-emerald-600 shrink-0" />
-          ) : (
-            <Lock className="size-4.5 text-rose-600 shrink-0" />
-          )}
-          <p className="text-[13px] font-semibold">
-            {livePresensi?.pesanJadwal ?? presensiBanner?.message ?? "Presensi kehadiran sesi ustadz."}
-          </p>
-        </div>
-
-        {isPresensiOpen ? (
-          <Link href="/absensi" className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700">
-            <Unlock className="size-3.5" />
-            {canCheckIn ? "Presensi Sekarang" : "Lihat Presensi"}
-          </Link>
-        ) : (
-          <span className="flex items-center gap-1.5 rounded-xl bg-rose-200/90 px-3.5 py-1.5 text-xs font-bold text-rose-800">
-            <Lock className="size-3.5" /> Presensi Ditutup
-          </span>
-        )}
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <span className="rounded-full bg-teal-50 px-3 py-1.5 font-semibold text-teal-900 dark:bg-teal-950 dark:text-teal-200">{data.filterInfo?.label ?? "Periode aktif"}</span>
+        <span className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-muted-foreground"><Calendar aria-hidden="true" className="size-3.5" />{todayFormatted} · WIB</span>
+        <Button type="button" variant="outline" size="sm" aria-expanded={filtersOpen} aria-controls="tahfidz-dashboard-filters" onClick={() => setFiltersOpen(value => !value)}>
+          <Filter aria-hidden="true" className="size-4" />{filtersOpen ? "Tutup filter" : "Ubah filter"}
+        </Button>
       </div>
+    </header>
 
       {/* Filter Bar: Tanggal, Bulan, Tahun, dan Halqah */}
+      <div id="tahfidz-dashboard-filters" hidden={!filtersOpen}>
       <Card className="border-line bg-card shadow-2xs overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-slate-50/70 px-4.5 py-3">
           <div className="flex items-center gap-2">
@@ -427,7 +391,7 @@ return (
                 className="h-8 gap-1.5 text-xs font-semibold text-slate-600 hover:text-ink"
               >
                 <RotateCcw className="size-3.5" />
-                <span>Reset ke Semua Waktu</span>
+                <span>Reset ke Pekan Ini</span>
               </Button>
             )}
             <Badge
@@ -671,110 +635,8 @@ return (
         </CardContent>
       </Card>
 
-      {/* 5 Metric Summary Cards */}
-      <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-5">
-        {/* Total Santri */}
-        <Card className="border-line bg-card shadow-2xs transition-all hover:shadow-sm">
-          <CardContent className="flex items-center justify-between p-4.5">
-            <div className="space-y-1">
-              <p className="text-[10.5px] font-bold uppercase tracking-wider text-slate-500">
-                Total Santri
-              </p>
-              <p className="font-display text-2xl font-black text-ink">
-                {stats.totalSantri}
-              </p>
-              <p className="text-[11px] font-medium text-muted-foreground truncate">
-                {data.filterInfo?.halqah ?? "Seluruh Halqah"}
-              </p>
-            </div>
-            <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-slate-100 text-slate-600">
-              <Users className="size-5" />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Tuntas Target */}
-        <Card className="border-line bg-card shadow-2xs transition-all hover:shadow-sm">
-          <CardContent className="flex items-center justify-between p-4.5">
-            <div className="space-y-1">
-              <p className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-600">
-                Tuntas Target
-              </p>
-              <p className="font-display text-2xl font-black text-emerald-600">
-                {stats.tuntas}
-              </p>
-              <p className="text-[11px] font-medium text-emerald-700">
-                {persentaseCapaian?.[0]?.percent == null ? "Tidak ada santri aktif" : `${persentaseCapaian[0].percent}% dari santri aktif`}
-              </p>
-            </div>
-            <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-100 text-emerald-700">
-              <CheckCircle2 className="size-5" />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Sedang Proses */}
-        <Card className="border-line bg-card shadow-2xs transition-all hover:shadow-sm">
-          <CardContent className="flex items-center justify-between p-4.5">
-            <div className="space-y-1">
-              <p className="text-[10.5px] font-bold uppercase tracking-wider text-amber-600">
-                Sedang Proses
-              </p>
-              <p className="font-display text-2xl font-black text-amber-600">
-                {stats.sedang}
-              </p>
-              <p className="text-[11px] font-medium text-amber-700">
-                {persentaseCapaian?.[1]?.percent == null ? "Tidak ada santri aktif" : `${persentaseCapaian[1].percent}% dari santri aktif`}
-              </p>
-            </div>
-            <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-amber-100 text-amber-700">
-              <Clock3 className="size-5" />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Recovery */}
-        <Card className="border-line bg-card shadow-2xs transition-all hover:shadow-sm">
-          <CardContent className="flex items-center justify-between p-4.5">
-            <div className="space-y-1">
-              <p className="text-[10.5px] font-bold uppercase tracking-wider text-rose-600">
-                Recovery
-              </p>
-              <p className="font-display text-2xl font-black text-rose-600">
-                {stats.recovery}
-              </p>
-              <p className="text-[11px] font-medium text-rose-700">
-                {persentaseCapaian?.[2]?.percent == null ? "Tidak ada santri aktif" : `${persentaseCapaian[2].percent}% dari santri aktif`}
-              </p>
-            </div>
-            <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-rose-100 text-rose-700">
-              <AlertTriangle className="size-5" />
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Lulus Tasmi' */}
-        <Card className="border-line bg-card shadow-2xs transition-all hover:shadow-sm">
-          <CardContent className="flex items-center justify-between p-4.5">
-            <div className="space-y-1">
-              <p className="text-[10.5px] font-bold uppercase tracking-wider text-blue-600">
-                Lulus Tasmi&apos;
-              </p>
-              <p className="font-display text-2xl font-black text-blue-600">
-                {stats.lulusTasmiPercent == null ? "—" : `${stats.lulusTasmiPercent}%`}
-              </p>
-              <p className="text-[11px] font-medium text-blue-700 truncate">
-                {(stats.tasmiWithValidResult ?? stats.testedTasmiCount ?? 0) > 0
-                  ? `${stats.tasmiLulus ?? 0} dari ${stats.tasmiWithValidResult ?? stats.testedTasmiCount} hasil valid`
-                  : (stats.testedTasmiCount ?? 0) > 0 ? "Hasil perlu verifikasi" : "Belum ada ujian"}
-              </p>
-            </div>
-            <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-blue-100 text-blue-700">
-              <Award className="size-5" />
-            </div>
-          </CardContent>
-        </Card>
       </div>
+      {isFetching && <p role="status" className="text-xs text-muted-foreground">Memperbarui ringkasan…</p>}
 
       {isError && (
         <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 px-4 py-3 text-sm">
@@ -787,37 +649,66 @@ return (
           Perlu cek data: {data.filterInfo?.evaluasiTanpaSantri ?? 0} evaluasi dan {data.filterInfo?.tasmiTanpaSantri ?? 0} Tasmi’ belum terhubung ke data santri, sehingga tidak masuk grafik.
         </p>
       )}
-      <TrenPekananChart weeks={data.weeklyTrend} />
+      <OverviewKpis stats={stats} scope={scope} supervisor={isSupervisor} />
 
-      <section aria-label="Ringkasan pembelajaran Tahfidz" className="grid items-stretch gap-5 lg:grid-cols-2">
-        <PersentaseTargetChart data={persentaseCapaian} evaluated={stats.evaluatedCount ?? stats.totalSantri - (stats.belumEvaluasi ?? 0)} totalSantri={stats.totalSantri} />
-        <RekapTasmiChart data={rekapPredikat} tested={stats.testedTasmiCount ?? 0} passed={stats.tasmiLulus ?? 0} results={stats.tasmiWithValidResult ?? 0} needsReview={stats.tasmiPerluVerifikasi ?? 0} />
+      <section aria-label="Analisis pembelajaran Tahfidz" className="grid min-w-0 items-stretch gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,0.95fr)_minmax(0,1.15fr)]">
+        <div className="min-w-0 md:col-span-2 xl:col-span-1"><TrenPekananChart weeks={data.weeklyTrend} /></div>
+        <PersentaseTargetChart view="composition" evaluated={evaluated} totalSantri={stats.totalSantri} />
+        <PersentaseTargetChart view="comparison" data={persentaseCapaian} evaluated={evaluated} totalSantri={stats.totalSantri} />
       </section>
 
-      {/* Presensi Ustadz Summary & Sesi Strip */}
-      <div className="grid gap-3.5 md:grid-cols-3">
-        <Card className="border-line bg-card shadow-2xs transition-all hover:shadow-sm">
-          <CardContent className="flex items-center justify-between p-4.5">
-            <div className="space-y-1">
-              <p className="text-[10.5px] font-bold uppercase tracking-wider text-emerald-700">
-                {isSupervisor ? "Pengawas Tercatat Hadir" : "Presensi Pribadi pada Periode Ini"}
-              </p>
-              <p className="font-display text-2xl font-black text-ink">
-                {stats.presensiHadir}{" "}
-                <span className="text-sm font-semibold text-muted-foreground">
-                  / {stats.presensiTotal}
-                </span>
-              </p>
-              <p className="text-[11.5px] font-medium text-muted-foreground">
-                Sesi hadir: Subuh {stats.presensiSubuh} · Maghrib {stats.presensiMaghrib}
-              </p>
-            </div>
-            <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-emerald-100 text-emerald-700">
-              <UserCheck className="size-5" />
-            </div>
+      <section aria-label="Hasil ujian dan langkah berikutnya" className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
+        <RekapTasmiChart data={rekapPredikat} tested={stats.testedTasmiCount ?? 0} passed={stats.tasmiLulus ?? 0} results={stats.tasmiWithValidResult ?? 0} needsReview={tasmiReview} />
+        <Card className="h-full min-w-0 rounded-2xl shadow-sm">
+          <CardHeader className="border-b border-line pb-4"><CardTitle>Prioritas Tindak Lanjut</CardTitle><CardDescription>{scope} · {data.filterInfo?.label ?? "Periode terpilih"}</CardDescription></CardHeader>
+          <CardContent>
+            <ul className="space-y-2.5">
+              {[
+                { total: missingEval, label: "Belum ada catatan evaluasi", href: "#santri-belum-dievaluasi", action: "Lihat daftar" },
+                { total: stats.recovery, label: "Perlu pendampingan (Recovery)", href: "#santri-perlu-perhatian", action: "Lihat daftar" },
+                { total: tasmiReview, label: "Hasil Tasmi’ perlu verifikasi", href: "/tasmi", action: "Buka Tasmi’" },
+              ].map(item => <li key={item.label} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line px-3 py-2.5">
+                <span className="flex items-center gap-2 text-xs text-muted-foreground"><strong className="min-w-7 text-base tabular-nums text-ink">{item.total.toLocaleString("id-ID")}</strong>{item.label}</span>
+                <Link href={item.href} aria-label={`${item.action}: ${item.label}`} className="rounded-md px-1 text-xs font-semibold text-teal-800 underline underline-offset-2 focus-visible:ring-2 dark:text-teal-200">{item.action}</Link>
+              </li>)}
+            </ul>
+            <p className="mt-3 text-xs text-muted-foreground">Catatan yang belum masuk bukan penilaian terhadap hafalan santri.</p>
           </CardContent>
         </Card>
+      </section>
 
+      {/* Presensi Status Alert Banner */}
+      <div
+        className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 shadow-2xs transition-all ${isPresensiOpen
+            ? "border-emerald-200 bg-emerald-50/70 text-emerald-900"
+            : "border-rose-200 bg-rose-50/80 text-rose-900"
+          }`}
+      >
+        <div className="flex items-center gap-2.5">
+          {isPresensiOpen ? (
+            <Unlock className="size-4.5 text-emerald-600 shrink-0" />
+          ) : (
+            <Lock className="size-4.5 text-rose-600 shrink-0" />
+          )}
+          <p className="text-[13px] font-semibold">
+            {livePresensi?.pesanJadwal ?? presensiBanner?.message ?? "Presensi kehadiran sesi ustadz."}
+          </p>
+        </div>
+
+        {isPresensiOpen ? (
+          <Link href="/absensi" className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700">
+            <Unlock className="size-3.5" />
+            {canCheckIn ? "Presensi Sekarang" : "Lihat Presensi"}
+          </Link>
+        ) : (
+          <span className="flex items-center gap-1.5 rounded-xl bg-rose-200/90 px-3.5 py-1.5 text-xs font-bold text-rose-800">
+            <Lock className="size-3.5" /> Presensi Ditutup
+          </span>
+        )}
+      </div>
+
+      {/* Jadwal hari ini, terpisah dari ringkasan periode. */}
+      <div className="grid gap-3.5 md:grid-cols-2">
         <Card className="border-line bg-card shadow-2xs transition-all hover:shadow-sm">
           <CardContent className="flex items-center justify-between gap-3 p-4.5">
             <div className="space-y-1">
@@ -833,7 +724,7 @@ return (
                 {displayedSlots ? (subuhToday ? `${subuhToday.mulai}–${subuhToday.selesai} WIB` : "Tidak dijadwalkan") : "Memuat jadwal…"}
               </p>
               <p className="text-[11.5px] font-semibold text-muted-foreground">
-                {sesi?.subuh?.hadir ?? stats.presensiSubuh} ustadz hadir hari ini
+                {sesi?.subuh?.hadir == null ? "Catatan hadir hari ini belum tersedia" : `${sesi.subuh.hadir} presensi hadir hari ini`}
               </p>
             </div>
             <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-amber-100 text-amber-700">
@@ -857,7 +748,7 @@ return (
                 {displayedSlots ? (maghribToday ? `${maghribToday.mulai}–${maghribToday.selesai} WIB` : "Tidak dijadwalkan") : "Memuat jadwal…"}
               </p>
               <p className="text-[11.5px] font-semibold text-muted-foreground">
-                {sesi?.maghrib?.hadir ?? stats.presensiMaghrib} ustadz hadir hari ini
+                {sesi?.maghrib?.hadir == null ? "Catatan hadir hari ini belum tersedia" : `${sesi.maghrib.hadir} presensi hadir hari ini`}
               </p>
             </div>
             <div className="grid size-11 shrink-0 place-items-center rounded-2xl bg-indigo-100 text-indigo-700">
@@ -1301,7 +1192,7 @@ return (
       </Card>
 
       {/* Bottom Table: Santri Perlu Perhatian Khusus */}
-      <Card className="overflow-hidden border-line bg-card shadow-2xs">
+      <Card id="santri-perlu-perhatian" className="overflow-hidden border-line bg-card shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-slate-50/50 p-4.5">
           <div className="flex items-center gap-2">
             <AlertTriangle className="size-4.5 text-rose-600 shrink-0" />
@@ -1362,7 +1253,7 @@ return (
         {renderPagination("perhatian")}
       </Card>
 
-      <Card className="overflow-hidden border-line bg-card shadow-2xs">
+      <Card id="santri-belum-dievaluasi" className="overflow-hidden border-line bg-card shadow-2xs">
         <CardHeader className="border-b border-line">
           <CardTitle>Santri Belum Dievaluasi ({stats.belumEvaluasi ?? 0})</CardTitle>
           <CardDescription>Santri aktif tanpa catatan evaluasi pada periode yang dipilih.</CardDescription>

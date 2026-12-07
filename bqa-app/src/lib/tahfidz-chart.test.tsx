@@ -73,3 +73,27 @@ test("dashboard distinguishes active-student coverage, valid Tasmi results and c
  assert.match(pending, /Belum ada dasar/);
  assert.doesNotMatch(pending, /<svg/);
 });
+
+test("dashboard KPI uses written sessions and real coverage; missing Tasmi does not render zero percent", async () => {
+ const { OverviewKpis } = await import("../components/dashboard/overview-kpis");
+ const stats = { totalSantri:8, evaluatedCount:2, belumEvaluasi:6, tuntas:1, sedang:1, recovery:0,
+  presensiHadir:1, presensiTotal:1, presensiSubuh:3, presensiMaghrib:4, lulusTasmiPercent:null };
+ const html=renderToStaticMarkup(<OverviewKpis stats={stats} scope="Halqah 1" supervisor={false}/>);
+ assert.match(html,/25%/);
+ assert.match(html,/Presensi saya/);
+ assert.match(html,/>7<\/dd>/);
+ assert.match(html,/Belum ada hasil valid/);
+ assert.match(html,/>—<\/dd>/);
+ assert.doesNotMatch(html,/>0%/);
+});
+
+test("composition and comparison can be placed in separate dashboard panels", () => {
+ const data=[{name:"Tuntas target",count:2,percent:25,color:"#0f766e"}];
+ const composition=renderToStaticMarkup(<PersentaseTargetChart view="composition" data={data} evaluated={2} totalSantri={8}/>);
+ assert.match(composition,/r="27"/);
+ assert.match(composition,/75%/);
+ assert.doesNotMatch(composition,/Tuntas target/);
+ const comparison=renderToStaticMarkup(<PersentaseTargetChart view="comparison" data={data} evaluated={2} totalSantri={8}/>);
+ assert.doesNotMatch(comparison,/Sudah atau belum dievaluasi/);
+ assert.match(comparison,/width:25%/);
+});

@@ -18,7 +18,7 @@ export function TrenPekananChart({ weeks }: { weeks?: DashboardTrendWeek[] }) {
   const partial = weeks?.find(w => w.partial);
   const x = (i: number) => 52 + i * (333 / Math.max(1, (weeks?.length ?? 1) - 1));
   const y = (value: number) => 145 - (value / model.limit) * 113;
-  return <Card aria-label="Tren Tahfidz 4 Pekan">
+  return <Card aria-label="Tren Tahfidz 4 Pekan" className="h-full min-w-0 rounded-2xl shadow-sm">
     <CardHeader className="border-b border-line pb-4">
       <CardTitle>Tren Tahfidz 4 Pekan</CardTitle>
       <CardDescription>Jumlah santri aktif per pekan (Senin–Ahad, WIB). Satu santri dihitung sekali per kegiatan.</CardDescription>
@@ -41,7 +41,7 @@ export function TrenPekananChart({ weeks }: { weeks?: DashboardTrendWeek[] }) {
               </svg>{s.label}
             </span>)}
           </figcaption>
-          <svg aria-hidden="true" viewBox="0 0 420 178" className="block h-auto w-full max-w-3xl overflow-visible">
+          <svg aria-hidden="true" viewBox="0 0 420 178" className="mx-auto block h-auto max-h-[245px] w-full overflow-visible">
             <text x="3" y="15" className="fill-slate-700 text-[16px] dark:fill-slate-200">Jumlah santri</text>
             {model.ticks.map(tick => <g key={tick}>
               <line x1="47" x2="401" y1={y(tick)} y2={y(tick)} className={tick === 0 ? "stroke-slate-400" : "stroke-slate-200 dark:stroke-slate-700"} />
