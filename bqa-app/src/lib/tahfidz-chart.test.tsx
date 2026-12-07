@@ -97,3 +97,17 @@ test("composition and comparison can be placed in separate dashboard panels", ()
  assert.doesNotMatch(comparison,/Sudah atau belum dievaluasi/);
  assert.match(comparison,/width:25%/);
 });
+
+test("tinted areas and lines only span adjacent complete weeks", () => {
+ const chart=renderToStaticMarkup(<TrenPekananChart weeks={rows}/>);
+ assert.equal(chart.match(/<linearGradient/g)?.length, 2);
+ assert.equal(chart.match(/<polyline/g)?.length, 2);
+ assert.equal(chart.match(/data-partial="true"/g)?.length, 2);
+ assert.match(chart,/stroke-dasharray="6 4"/);
+ assert.match(chart,/Evaluasi: 9 · Tasmi’: 1 santri/);
+ assert.match(chart,/points="56,59 220,35"/);
+ const gap=renderToStaticMarkup(<TrenPekananChart weeks={[rows[0], {...rows[2], partial:false, evaluated:3}]}/>);
+ assert.doesNotMatch(gap,/<polyline/);
+ assert.doesNotMatch(gap,/fill="url\(#/);
+ assert.doesNotMatch(gap,/Dibanding pekan sebelumnya/);
+});
