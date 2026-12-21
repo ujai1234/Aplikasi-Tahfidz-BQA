@@ -1,17 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import Image from "next/image";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { BookOpen, LogOut } from "lucide-react";
-import { toast } from "sonner";
 import { NAV_GROUPS } from "@/lib/nav";
 import { useAuth } from "@/components/providers/auth-provider";
 import { cn, initialsOf } from "@/lib/utils";
 
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const pathname = usePathname();
-  const router = useRouter();
   const { user, logout } = useAuth();
 
   const groups = NAV_GROUPS.map((group) => ({
@@ -23,11 +20,6 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
     }),
   })).filter((group) => group.items.length > 0);
 
-  const handleLogout = () => {
-    logout();
-    toast.info("Anda telah keluar dari sistem. Barakallah!");
-    router.push("/login");
-  };
 
   const userInitials = initialsOf(user?.nama ?? "User");
   const userScope = user?.halqah ? `${user.role} (${user.halqah})` : user?.role ?? "User";
@@ -117,7 +109,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
 
           <button
             type="button"
-            onClick={handleLogout}
+            onClick={logout}
             className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/5 py-2 text-xs font-bold text-slate-200 transition-all hover:border-rose-500/40 hover:bg-rose-500/20 hover:text-rose-200 shadow-2xs"
           >
             <LogOut className="size-3.5" strokeWidth={2} />

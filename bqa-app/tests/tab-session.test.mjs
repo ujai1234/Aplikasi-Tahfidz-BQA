@@ -66,3 +66,25 @@ test("storage restrictions keep a temporary memory session without breaking logi
   clearToken();
   assert.equal(getSessionTimeRemainingMs(), 0);
 });
+
+test("pending sign-out survives reload and suppresses any late bearer response", async () => {
+  const sessionStorage = storage();
+  globalThis.window = { localStorage: storage(), sessionStorage };
+  const beforeReload = await import("../src/lib/tab-session.ts?logout-original");
+  beforeReload.setToken("fixture-only");
+  beforeReload.beginLogout();
+  assert.equal(beforeReload.getToken(), null);
+  const afterReload = await import("../src/lib/tab-session.ts?logout-retry");
+  assert.equal(afterReload.isLogoutPending(), true);
+  afterReload.setToken("late-fixture-only");
+  assert.equal(afterReload.getToken(), null);
+  afterReload.beginLogout();
+  afterReload.allowSignInAfterReload();
+  assert.equal(afterReload.isLogoutPending(), true);
+  afterReload.setToken("late-fixture-only");
+  const afterSuccess = await import("../src/lib/tab-session.ts?logout-success");
+  assert.equal(afterSuccess.isLogoutPending(), false);
+  assert.equal(afterSuccess.getToken(), null);
+  afterSuccess.setToken("fresh-fixture-only");
+  assert.equal(afterSuccess.getToken(), "fresh-fixture-only");
+});

@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Bell, KeyRound, LogOut, Menu, Search, Settings, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -28,20 +27,14 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useAuth } from "@/components/providers/auth-provider";
 import { initialsOf } from "@/lib/utils";
 import { roleVariantLabel } from "@/lib/user-utils";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 
 export function Topbar({ onMenu }: { onMenu: () => void }) {
-  const router = useRouter();
   const { user, logout } = useAuth();
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleLogout = () => {
-    logout();
-    toast.info("Anda telah keluar dari sistem. Barakallah!");
-    router.push("/login");
-  };
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -55,8 +48,8 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
       toast.success("Password berhasil diperbarui! Silakan gunakan password baru pada sesi berikutnya.");
       setPasswordOpen(false);
       setNewPassword("");
-    } catch (err: any) {
-      toast.error(err.message || "Gagal memperbarui password");
+    } catch (err: unknown) {
+      toast.error(errorMessage(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -152,7 +145,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onSelect={handleLogout}>
+            <DropdownMenuItem variant="destructive" onSelect={logout}>
               <LogOut /> Log Keluar
             </DropdownMenuItem>
           </DropdownMenuContent>
