@@ -23,9 +23,11 @@ export function createApp() {
   app.use(cors({ origin: env.CORS_ORIGIN.split(",").map((o) => o.trim()) }));
   app.use(express.json({ limit: "1mb" }));
 
-  app.use((req, _res, next) => {
-    const time = new Date().toISOString();
-    console.log(`[${time}] ${req.method} ${req.originalUrl}`);
+  app.use((req, res, next) => {
+    const started = Date.now();
+    res.once("finish", () => {
+      console.log("[request]", { method: req.method, status: res.statusCode, durationMs: Date.now() - started });
+    });
     next();
   });
 
@@ -71,7 +73,7 @@ export function createApp() {
         });
         return;
       }
-      console.error("[error]", err);
+      console.error("[error] Permintaan gagal diproses");
       res.status(500).json({ error: "Terjadi kesalahan internal server" });
     }
   );

@@ -14,6 +14,8 @@ services:
       - JWT_SECRET=${TAHFIDZ_JWT_SECRET:-}
       - BETTER_AUTH_SECRET=${TAHFIDZ_BETTER_AUTH_SECRET:-}
       - JWT_EXPIRES_IN=5m
+      - TAHFIDZ_PAYROLL_SHARED_KEY=${TAHFIDZ_PAYROLL_SHARED_KEY:-}
+      - TAHFIDZ_PORTAL_SHARED_KEY=${TAHFIDZ_PORTAL_SHARED_KEY:-}
       - CORS_ORIGIN=${CORS_ORIGIN:-https://tahfidz.baitulquranalikhwan.cloud,http://localhost:3001}
 
     volumes:

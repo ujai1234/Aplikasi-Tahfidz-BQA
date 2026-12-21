@@ -1,3 +1,4 @@
+import { requirePayrollService } from "../lib/payroll-access";
 import { attendanceHonor, hasHalqah, LEGACY_RATE, PILOT_FROM, PILOT_RATE } from "../lib/presensi-pilot";
 import { Router } from "express";
 import { db } from "../db";
@@ -5,6 +6,7 @@ import { absensiUstadz, users } from "../db/schema";
 import { and, gte, lt } from "drizzle-orm";
 
 export const payrollRouter = Router();
+payrollRouter.use(requirePayrollService);
 
 /**
  * GET /api/payroll?bulan=8&tahun=2026
@@ -12,24 +14,20 @@ export const payrollRouter = Router();
  * Endpoint khusus yang digunakan oleh sistem HRIS untuk mengambil
  * rekap kehadiran (honor) seluruh Ustadz/Ustadzah dalam satu bulan.
  *
- * Autentikasi: menggunakan header `x-api-key` dengan nilai yang
- * didaftarkan di env HRIS_API_KEY (opsional, dilewati jika tidak diset).
+ * Rekap dan status memerlukan kunci payroll khusus.
+ * Pemeriksaan kesehatan umum tetap tersedia tanpa kredensial.
  *
  * Response shape: TahfidzPayrollSummary (sesuai types.ts HRIS)
  */
 payrollRouter.get("/", async (req, res) => {
   try {
-    const bulanRaw = Number(req.query.bulan);
-    const tahunRaw = Number(req.query.tahun);
-
-    if (!bulanRaw || !tahunRaw || isNaN(bulanRaw) || isNaN(tahunRaw)) {
-      return res
-        .status(400)
-        .json({ error: "Parameter bulan dan tahun diperlukan (contoh: ?bulan=8&tahun=2026)" });
+    const { bulan: monthParam, tahun: yearParam } = req.query;
+    if (typeof monthParam !== "string" || typeof yearParam !== "string" ||
+      !/^(?:0?[1-9]|1[0-2])$/.test(monthParam) || !/^20[0-9]{2}$/.test(yearParam)) {
+      return res.status(400).json({ error: "Bulan dan tahun payroll tidak valid." });
     }
-
-    const bulan = Math.min(12, Math.max(1, bulanRaw));
-    const tahun = tahunRaw;
+    const bulan = Number(monthParam);
+    const tahun = Number(yearParam);
 
     // Buat range tanggal awal-akhir bulan dalam format YYYY-MM-DD
     const startDate = `${tahun}-${String(bulan).padStart(2, "0")}-01`;
@@ -45,7 +43,7 @@ payrollRouter.get("/", async (req, res) => {
 
     // Ambil semua data user Ustadz/Ustadzah untuk melengkapi nama & halqah
     const ustadzList = await db
-      .select()
+      .select({ username: users.username, nama: users.nama, halqah: users.halqah, role: users.role })
       .from(users)
       .then((rows) => rows.filter((u) => u.role === "Ustadz" || u.role === "Ustadzah"));
 
@@ -158,8 +156,8 @@ payrollRouter.get("/", async (req, res) => {
     };
 
     res.json(summary);
-  } catch (err) {
-    console.error("[payroll] Error:", err);
+  } catch {
+    console.error("[payroll] Perhitungan rekap gagal");
     res.status(500).json({ error: "Gagal menghitung payroll tahfidz" });
   }
 });
