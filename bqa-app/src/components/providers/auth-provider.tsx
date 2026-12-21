@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { api, clearToken, getToken, getSessionTimeRemainingMs, type PublicUser } from "@/lib/api";
 import { useSession, signOut as betterSignOut } from "@/lib/auth-client";
@@ -26,6 +27,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [legacyUser, setLegacyUser] = useState<PublicUser | null>(null);
   const [legacyLoading, setLegacyLoading] = useState(true);
   
@@ -35,11 +37,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => {
     clearToken();
     setLegacyUser(null);
+    queryClient.clear();
     try {
       await betterSignOut();
     } catch(e) {}
     if (typeof window !== 'undefined') window.location.href = '/login';
-  }, []);
+  }, [queryClient]);
 
   useEffect(() => {
     // If we already have a JWT token (from manual login or previous google login), use it

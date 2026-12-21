@@ -20,6 +20,12 @@ import { guardianIntegrationRouter } from "./routes/guardian-integration.routes"
 export function createApp() {
   const app = express();
 
+  // This app serves live session, student, attendance, and payroll data.
+  app.use("/api", (_req, res, next) => {
+    res.setHeader("Cache-Control", "private, no-store");
+    next();
+  });
+
   app.use(cors({ origin: env.CORS_ORIGIN.split(",").map((o) => o.trim()) }));
   app.use(express.json({ limit: "1mb" }));
 

@@ -1,3 +1,7 @@
+import { clearToken, getToken, setToken } from "./tab-session";
+
+export { clearToken, getToken, getSessionTimeRemainingMs } from "./tab-session";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "/api";
 
 export type Role = "Admin" | "Ustadz" | "Ustadzah" | "Kepsek";
@@ -310,41 +314,6 @@ export class ApiError extends Error {
   }
 }
 
-const TOKEN_KEY = "bqa_token";
-const SESSION_START_KEY = "bqa_session_start";
-export const SESSION_DURATION_MS = 5 * 60 * 1000; // 5 minutes in ms
-
-export function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-
-  // Check if session has exceeded 5 minutes
-  const sessionStart = localStorage.getItem(SESSION_START_KEY);
-  if (sessionStart && Date.now() - Number(sessionStart) > SESSION_DURATION_MS) {
-    clearToken();
-    return null;
-  }
-
-  return localStorage.getItem(TOKEN_KEY);
-}
-
-export function setToken(token: string): void {
-  localStorage.setItem(TOKEN_KEY, token);
-  localStorage.setItem(SESSION_START_KEY, String(Date.now()));
-}
-
-export function clearToken(): void {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(SESSION_START_KEY);
-}
-
-export function getSessionTimeRemainingMs(): number {
-  if (typeof window === "undefined") return 0;
-  const sessionStart = localStorage.getItem(SESSION_START_KEY);
-  if (!sessionStart) return 0;
-  const elapsed = Date.now() - Number(sessionStart);
-  return Math.max(0, SESSION_DURATION_MS - elapsed);
-}
-
 async function request<T>(
   path: string,
   options: RequestInit = {}
@@ -354,7 +323,7 @@ async function request<T>(
   if (options.body) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
 
-  const res = await fetch(`${API_URL}${path}`, { credentials: "include", ...options, headers });
+  const res = await fetch(`${API_URL}${path}`, { credentials: "include", ...options, cache: "no-store", headers });
   const data = res.headers.get("content-type")?.includes("application/json")
     ? await res.json().catch(() => null)
     : null;
@@ -685,8 +654,11 @@ export const api = {
         );
       },
       downloadJson() {
+        const token = getToken();
         return fetch(`${API_URL}/backup/backup`, {
-          headers: { Authorization: `Bearer ${getToken()}` },
+          credentials: "include",
+          cache: "no-store",
+          headers: token ? { Authorization: `Bearer ${token}` } : undefined,
         }).then(async (res) => {
           if (!res.ok) throw new ApiError("Backup gagal", res.status);
           return res.blob();

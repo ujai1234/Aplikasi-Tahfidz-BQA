@@ -21,9 +21,41 @@ import { attendanceExcelRow, downloadExcel, type ExcelValue } from "@/lib/export
 import { FilterSelect } from "@/components/ui/filter-select";
 import { Input } from "@/components/ui/input";
 
-function htmlText(value: unknown) {
-  return String(value ?? "").replace(/[&<>"']/g, char =>
-    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
+function showPrintTable(win: Window, title: string, rows: Array<Record<string, ExcelValue>>) {
+  const { document } = win;
+  document.title = title;
+  document.documentElement.lang = "id";
+
+  const style = document.createElement("style");
+  style.textContent = [
+    "body{font-family:system-ui,sans-serif;padding:24px}",
+    "h1{font-size:18px;margin-bottom:4px}",
+    "p{color:#666;font-size:12px;margin-top:0}",
+    "table{border-collapse:collapse;width:100%;font-size:11px}",
+    "th,td{border:1px solid #ccc;padding:5px 8px;text-align:left}",
+    "th{background:#f0f4f2}",
+  ].join("");
+  document.head.append(style);
+  const heading = document.createElement("h1");
+  heading.textContent = title;
+  const note = document.createElement("p");
+  note.textContent = "Pesantren Baitul Qur'an Al-Ikhwan · Dicetak " + new Date().toLocaleString("id-ID");
+  const table = document.createElement("table");
+  const headings = table.createTHead().insertRow();
+  const headers = Object.keys(rows[0]!);
+  for (const header of headers) {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.textContent = header;
+    headings.append(cell);
+  }
+  const body = table.createTBody();
+  for (const row of rows) {
+    const tr = body.insertRow();
+    for (const header of headers) tr.insertCell().textContent = String(row[header] ?? "");
+  }
+  document.body.replaceChildren(heading, note, table);
+  win.print();
 }
 
 async function fetchData(
@@ -121,8 +153,13 @@ export function ReportActions({ title, kind }: { title: string; kind: Kind }) {
         toast.error("Popup diblokir — izinkan popup pada browser Anda untuk mencetak");
         return;
       }
-      win.document.write("<html><body><p style='font-family:sans-serif;'>Menyiapkan data cetak...</p></body></html>");
-      
+      // We retain the one-way handle needed for Safari's synchronous popup,
+      // but the print preview must not have access back to the dashboard.
+      win.opener = null;
+      const pending = win.document.createElement("p");
+      pending.textContent = "Menyiapkan data cetak...";
+      win.document.body.replaceChildren(pending);
+
       // Do the async fetch inside an IIFE so the outer function remains sync
       (async () => {
         try {
@@ -134,34 +171,7 @@ export function ReportActions({ title, kind }: { title: string; kind: Kind }) {
             if (win) win.close();
             return;
           }
-          const headers = Object.keys(rows[0]!);
-          
-          // Overwrite the loading text
-          if (win) {
-            win.document.open();
-            win.document.write(`<html dir="ltr"><head><title>${htmlText(title)}</title>
-              <style>
-                body{font-family:system-ui,sans-serif;padding:24px}
-                h1{font-size:18px;margin-bottom:4px}
-                p{color:#666;font-size:12px;margin-top:0}
-                table{border-collapse:collapse;width:100%;font-size:11px}
-                th,td{border:1px solid #ccc;padding:5px 8px;text-align:left}
-                th{background:#f0f4f2}
-              </style></head><body>
-              <h1>${htmlText(title)}</h1>
-              <p>Pesantren Baitul Qur'an Al-Ikhwan · Dicetak ${new Date().toLocaleString("id-ID")}</p>
-              <table><thead><tr>${headers
-                .map((h) => `<th>${htmlText(h)}</th>`)
-                .join("")}</tr></thead><tbody>${rows
-              .map(
-                (row) =>
-                  `<tr>${headers.map((h) => `<td>${htmlText(row[h])}</td>`).join("")}</tr>`
-              )
-              .join("")}</tbody></table>
-              <script>window.onload=()=>window.print()</script>
-              </body></html>`);
-            win.document.close();
-          }
+          if (win && !win.closed) showPrintTable(win, title, rows);
         } catch (err) {
           if (win) win.close();
           toast.error(errorMessage(err));
