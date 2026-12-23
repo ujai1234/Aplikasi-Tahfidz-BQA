@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { attendanceHonor, pilotSession } from "../lib/presensi-pilot";
@@ -39,6 +40,8 @@ test("rekap API HRIS tetap kompatibel dan mempertahankan honor sebelum pilot", a
   const path = await import("node:path");
   const dir = mkdtempSync(path.join(tmpdir(), "tahfidz-minimal-"));
   process.env.DB_PATH = path.join(dir, "test.db");
+  const serviceKey = randomBytes(32).toString("hex");
+  process.env.TAHFIDZ_PAYROLL_SHARED_KEY = serviceKey;
   const { createApp } = await import("../app");
   const { db, sqlite } = await import("../db");
   const { absensiUstadz, users } = await import("../db/schema");
@@ -63,7 +66,7 @@ test("rekap API HRIS tetap kompatibel dan mempertahankan honor sebelum pilot", a
   await new Promise<void>((resolve, reject) => server.once("listening", resolve).once("error", reject));
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
   const address = server.address() as import("node:net").AddressInfo;
-  const res = await fetch(`http://127.0.0.1:${address.port}/api/payroll?bulan=12&tahun=2026`);
+  const res = await fetch(`http://127.0.0.1:${address.port}/api/payroll?bulan=12&tahun=2026`, { headers: { Authorization: "Bearer " + serviceKey } });
   assert.equal(res.status, 200);
   const result = await res.json() as any;
   assert.equal(result.apiStatus, "connected");
