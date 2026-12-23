@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CircleAlert,
@@ -64,23 +64,18 @@ function FormHeader({
 
 function useSettingsForm(keys: string[]) {
   const queryClient = useQueryClient();
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [draft, setDraft] = useState<Record<string, string>>({});
   const { data } = useQuery({ queryKey: ["settings"], queryFn: () => api.settings.get() });
-
-  useEffect(() => {
-    if (data) {
-      setValues((prev) => {
-        const next = { ...prev };
-        for (const key of keys) next[key] = data.settings[key] ?? "";
-        return next;
-      });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data]);
+  const values = Object.fromEntries(keys.map((key) => [key, draft[key] ?? data?.settings[key] ?? ""]));
 
   const mutation = useMutation({
-    mutationFn: () => api.settings.update(values),
-    onSuccess: () => {
+    mutationFn: api.settings.update,
+    onSuccess: (result, saved) => {
+      // Keep edits made after Save was clicked, including if another form refetches.
+      queryClient.setQueryData(["settings"], { ...data, settings: result.settings });
+      setDraft((current) => Object.fromEntries(
+        Object.entries(current).filter(([key, value]) => saved[key] !== value),
+      ));
       toast.success("Pengaturan berhasil disimpan & langsung berlaku");
       queryClient.invalidateQueries({ queryKey: ["settings"] });
       queryClient.invalidateQueries({ queryKey: ["absensi", "status"] });
@@ -90,7 +85,15 @@ function useSettingsForm(keys: string[]) {
     onError: (err) => toast.error(errorMessage(err)),
   });
 
-  return { values, setValues, save: mutation.mutate, saving: mutation.isPending };
+  return {
+    values,
+    setValues: setDraft,
+    save: () => {
+      if (!data || mutation.isPending || !Object.keys(draft).length) return;
+      mutation.mutate(draft);
+    },
+    saving: mutation.isPending,
+  };
 }
 
 function SaveButton({

@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CircleAlert, Download, FileCode2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { CardContent } from "@/components/ui/card";
@@ -149,27 +149,4 @@ export function ResetPanel() {
       </AlertDialog>
     </CardContent>
   );
-}
-
-export function ActivityLogsTable({ children }: { children: React.ReactNode }) {
-  return <>{children}</>;
-}
-
-export function useActivityLogs() {
-  const [logs, setLogs] = useState<
-    Array<{
-      id: number;
-      username: string;
-      action: string;
-      detail: string | null;
-      createdAt: string;
-    }>
-  >([]);
-  const queryClient = useQueryClient();
-
-  useEffect(() => {
-    queryClient.invalidateQueries({ queryKey: ["backup", "logs"] });
-  }, [queryClient]);
-
-  return logs;
 }

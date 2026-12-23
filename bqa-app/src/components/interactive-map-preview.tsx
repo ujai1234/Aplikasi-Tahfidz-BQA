@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+
 import React, { useState, useRef } from "react";
 import { MapPin, ZoomIn, ZoomOut, Compass, Layers } from "lucide-react";
 
@@ -122,10 +124,10 @@ export function InteractiveMapPreview({
         {/* Map Tile Layer */}
         <div className="pointer-events-none absolute inset-0 size-full">
           {tiles.map((tile) => (
-            <img
+            <Image unoptimized width={256} height={256}
               key={tile.key}
               src={tile.url}
-              alt="Map Tile"
+              alt=""
               className="absolute size-64 object-cover opacity-90 transition-opacity duration-200"
               style={{
                 left: `calc(50% + ${tile.left - 256}px)`,

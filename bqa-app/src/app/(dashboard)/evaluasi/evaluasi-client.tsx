@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Clock } from "lucide-react";
 import { PageHeader } from "@/components/ui/page-header";
@@ -42,7 +41,7 @@ const TARGET_KURIKULUM = [
 
 export function EvaluasiClient() {
   const { user, isAdmin, isKepsek } = useAuth();
-  const [limit, setLimit] = useState(5);
+  const limit = 5;
 
   const { data: schedule, isError: scheduleError } = useQuery({
     queryKey: ["evaluasi", "status"],

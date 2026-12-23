@@ -31,7 +31,6 @@ import { ExportButton } from "@/components/ui/export-button";
 import {
   ActiveSwitch,
   AddUserButton,
-  HALQAH_OPTIONS,
   UserRowActions,
 } from "./user-dialogs";
 import { api } from "@/lib/api";

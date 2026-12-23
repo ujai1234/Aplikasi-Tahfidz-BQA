@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowRight, User, Lock, Sparkles, Loader2 } from "lucide-react";
+import { ArrowRight, User, Lock, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
@@ -41,12 +41,16 @@ export function LoginForm() {
   const handleGoogleLogin = async () => {
     setGoogleLoading(true);
     try {
-      await signIn.social({
+      const { data, error } = await signIn.social({
         provider: "google",
         callbackURL: "/",
       });
-    } catch (error) {
-      toast.error("Gagal memulai login dengan Google");
+      if (error || !data?.redirect || !data.url) {
+        toast.error("Gagal memulai login dengan Google. Silakan coba lagi.");
+        setGoogleLoading(false);
+      }
+    } catch {
+      toast.error("Gagal terhubung untuk login dengan Google. Silakan coba lagi.");
       setGoogleLoading(false);
     }
   };
@@ -118,10 +122,7 @@ export function LoginForm() {
         </Field>
 
         <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-          <label className="flex cursor-pointer items-center gap-2 text-[12.5px] font-medium text-muted-foreground">
-            <input type="checkbox" defaultChecked className="accent-[#065f46] rounded" />
-            Ingat saya
-          </label>
+          <p className="text-[12.5px] font-medium text-muted-foreground">Login manual berlaku di tab ini.</p>
           <button
             type="button"
             onClick={() => toast.info("Silakan hubungi Admin Pesantren untuk reset password")}

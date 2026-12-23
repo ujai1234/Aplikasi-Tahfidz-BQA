@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
+import NextImage from 'next/image';
+import { useState, useEffect } from 'react';
 
 interface BrandLogoProps {
   className?: string;
@@ -17,7 +18,6 @@ export function BrandLogo({
 }: BrandLogoProps) {
   const [logoFormat, setLogoFormat] = useState<'jpeg' | 'jpg' | 'png' | 'fallback'>('jpeg');
   const [processedSrc, setProcessedSrc] = useState<string | null>(null);
-  const [isProcessing, setIsProcessing] = useState<boolean>(true);
 
   const rawSrc =
     logoFormat === 'jpeg'
@@ -27,13 +27,9 @@ export function BrandLogo({
       : '/logo.png';
 
   useEffect(() => {
-    if (logoFormat === 'fallback') {
-      setIsProcessing(false);
-      return;
-    }
+    if (logoFormat === 'fallback') return;
 
     let isMounted = true;
-    setIsProcessing(true);
 
     const img = new Image();
     img.crossOrigin = 'Anonymous';
@@ -51,7 +47,6 @@ export function BrandLogo({
         const ctx = canvas.getContext('2d');
         if (!ctx) {
           setProcessedSrc(rawSrc);
-          setIsProcessing(false);
           return;
         }
 
@@ -120,8 +115,6 @@ export function BrandLogo({
         setProcessedSrc(transparentPng);
       } catch {
         setProcessedSrc(rawSrc);
-      } finally {
-        if (isMounted) setIsProcessing(false);
       }
     };
 
@@ -133,7 +126,6 @@ export function BrandLogo({
         setLogoFormat('png');
       } else {
         setLogoFormat('fallback');
-        setIsProcessing(false);
       }
     };
 
@@ -164,13 +156,13 @@ export function BrandLogo({
   return (
     <div className={`relative flex items-center justify-center shrink-0 ${sizeClasses} ${className}`}>
       {processedSrc ? (
-        <img
+        <NextImage unoptimized fill
           src={processedSrc}
           alt={alt}
           className={`w-full h-full object-contain filter brightness-105 saturate-110 drop-shadow-[0_0_2px_rgba(255,255,255,0.95)] drop-shadow-[0_2px_4px_rgba(0,0,0,0.25)] transition-all duration-300 hover:scale-105 ${imgClassName}`}
         />
       ) : (
-        <img
+        <NextImage unoptimized fill
           src={rawSrc}
           alt={alt}
           className={`w-full h-full object-contain mix-blend-multiply filter brightness-105 saturate-110 drop-shadow-[0_0_2px_rgba(255,255,255,0.95)] drop-shadow-[0_2px_4px_rgba(0,0,0,0.25)] ${imgClassName}`}

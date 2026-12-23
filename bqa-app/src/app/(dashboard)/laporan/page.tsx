@@ -10,9 +10,6 @@ import {
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Banner } from "@/components/ui/banner";
-import { Field } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import { FilterSelect } from "@/components/ui/filter-select";
 import { ReportActions } from "./report-actions";
 import { cn } from "@/lib/utils";
 
@@ -31,14 +28,12 @@ function ReportCard({
   title,
   kind,
   description,
-  children,
 }: {
   icon: LucideIcon;
   tone: keyof typeof iconTone;
   title: string;
   kind: "santri" | "tasmi" | "evaluasi" | "presensi";
   description: string;
-  children?: React.ReactNode;
 }) {
   return (
     <Card className="h-full">
@@ -59,10 +54,7 @@ function ReportCard({
             <p className="text-xs font-medium text-muted-foreground">{description}</p>
           </div>
         </div>
-        {kind === "presensi" ? <ReportActions title={title} kind={kind} /> : <>
-          <div className="grid content-start gap-3.5">{children}</div>
-          <ReportActions title={title} kind={kind} />
-        </>}
+        <ReportActions title={title} kind={kind} />
       </CardContent>
     </Card>
   );
@@ -89,43 +81,7 @@ export default function LaporanPage() {
           title="Rekap Data Santri"
           kind="santri"
           description="Master santri per halqah & tingkatan"
-        >
-          <Field label="Halqah">
-            <FilterSelect
-              label="Halqah laporan santri"
-              options={[
-                "Semua Halqah",
-                "Halqah 1 (Ikhwan)",
-                "Halqah 1 (Akhwat)",
-                "Halqah 2 (Ikhwan)",
-                "Halqah 2 (Akhwat)",
-                "Halqah 3 (Ikhwan)",
-                "Halqah 3 (Akhwat)",
-                "Halqah 4 (Ikhwan)",
-                "Halqah 4 (Akhwat)",
-                "Halqah 5 (Ikhwan)",
-                "Halqah 5 (Akhwat)",
-                "Halqah 6 (Ikhwan)",
-                "Halqah 6 (Akhwat)",
-              ]}
-              className="w-full"
-            />
-          </Field>
-          <Field label="Tingkatan">
-            <FilterSelect
-              label="Tingkatan laporan santri"
-              options={["Semua", "1", "2", "3", "4", "5", "6"]}
-              className="w-full"
-            />
-          </Field>
-          <Field label="Status">
-            <FilterSelect
-              label="Status laporan santri"
-              options={["Semua", "Aktif", "Tidak Aktif"]}
-              className="w-full"
-            />
-          </Field>
-        </ReportCard>
+        />
 
         <ReportCard
           icon={Award}
@@ -133,88 +89,15 @@ export default function LaporanPage() {
           title="Rekap Ujian Tasmi'"
           kind="tasmi"
           description="Nilai, predikat & kelulusan per santri/halqah"
-        >
-          <Field label="Halqah">
-            <FilterSelect
-              label="Halqah laporan tasmi"
-              options={[
-                "Semua Halqah",
-                "Halqah 1 (Ikhwan)",
-                "Halqah 1 (Akhwat)",
-                "Halqah 2 (Ikhwan)",
-                "Halqah 2 (Akhwat)",
-                "Halqah 3 (Ikhwan)",
-                "Halqah 3 (Akhwat)",
-                "Halqah 4 (Ikhwan)",
-                "Halqah 4 (Akhwat)",
-                "Halqah 5 (Ikhwan)",
-                "Halqah 5 (Akhwat)",
-                "Halqah 6 (Ikhwan)",
-                "Halqah 6 (Akhwat)",
-              ]}
-              className="w-full"
-            />
-          </Field>
-          <Field label="Jenis Tasmi'">
-            <FilterSelect
-              label="Jenis laporan tasmi"
-              options={["Semua Jenis", "Pekanan", "Per 3 Bulan", "Per 6 Bulan"]}
-              className="w-full"
-            />
-          </Field>
-          <Field label="Kelulusan">
-            <FilterSelect
-              label="Kelulusan laporan tasmi"
-              options={["Semua Kelulusan", "Lulus", "Tidak Lulus"]}
-              className="w-full"
-            />
-          </Field>
-        </ReportCard>
+        />
 
         <ReportCard
           icon={ClipboardList}
           tone="info"
           title="Laporan Evaluasi Harian"
           kind="evaluasi"
-          description="Rekap capaian santri per periode"
-        >
-          <div className="grid gap-3.5 sm:grid-cols-2">
-            <Field label="Tanggal Awal">
-              <Input type="date" defaultValue="2026-08-01" className="w-full" />
-            </Field>
-            <Field label="Tanggal Akhir">
-              <Input type="date" defaultValue="2026-08-25" className="w-full" />
-            </Field>
-          </div>
-          <Field label="Halqah">
-            <FilterSelect
-              label="Halqah laporan evaluasi"
-              options={[
-                "Semua Halqah",
-                "Halqah 1 (Ikhwan)",
-                "Halqah 1 (Akhwat)",
-                "Halqah 2 (Ikhwan)",
-                "Halqah 2 (Akhwat)",
-                "Halqah 3 (Ikhwan)",
-                "Halqah 3 (Akhwat)",
-                "Halqah 4 (Ikhwan)",
-                "Halqah 4 (Akhwat)",
-                "Halqah 5 (Ikhwan)",
-                "Halqah 5 (Akhwat)",
-                "Halqah 6 (Ikhwan)",
-                "Halqah 6 (Akhwat)",
-              ]}
-              className="w-full"
-            />
-          </Field>
-          <Field label="Status Capaian">
-            <FilterSelect
-              label="Status laporan evaluasi"
-              options={["Semua Status", "Tuntas", "Sedang", "Recovery"]}
-              className="w-full"
-            />
-          </Field>
-        </ReportCard>
+          description="Rekap capaian santri berdasarkan tanggal"
+        />
 
         <ReportCard
           icon={Clock}

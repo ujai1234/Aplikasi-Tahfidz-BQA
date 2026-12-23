@@ -8,7 +8,6 @@ import {
   BookOpen,
   Calendar,
   CalendarDays,
-  Clock3,
   Filter,
   Layers,
   Lock,

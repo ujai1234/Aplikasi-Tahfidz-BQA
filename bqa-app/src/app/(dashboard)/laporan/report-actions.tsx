@@ -4,34 +4,88 @@ import { useState } from "react";
 import { Printer } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { useAuth } from "@/components/providers/auth-provider";
+import { HALQAH_OPTIONS } from "@/lib/data";
 import {
   api,
   errorMessage,
   type AttendanceFilters,
-  type PresensiStatus,
-  type Sesi,
   type Evaluasi,
   type Santri,
   type Tasmi,
 } from "@/lib/api";
 
-type Kind = "santri" | "tasmi" | "evaluasi" | "presensi";
-
 import { attendanceExcelRow, downloadExcel, type ExcelValue } from "@/lib/export-excel";
 import { FilterSelect } from "@/components/ui/filter-select";
 import { Input } from "@/components/ui/input";
 
-function htmlText(value: unknown) {
-  return String(value ?? "").replace(/[&<>"']/g, char =>
-    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]!);
+type Kind = "santri" | "tasmi" | "evaluasi" | "presensi";
+type Filters = {
+  santri: NonNullable<Parameters<typeof api.santri.list>[0]>;
+  tasmi: NonNullable<Parameters<typeof api.tasmi.list>[0]>;
+  evaluasi: NonNullable<Parameters<typeof api.evaluasi.list>[0]>;
+  presensi: AttendanceFilters;
+};
+const RECENT_LIMIT = 200;
+
+function ReportFilter({
+  label, options, value, onChange,
+}: {
+  label: string;
+  options: string[];
+  value?: string | number;
+  onChange: (value: string | undefined) => void;
+}) {
+  return (
+    <FilterSelect label={label} options={options} className="w-full"
+      value={value == null ? options[0] : String(value)}
+      onValueChange={(selected) => onChange(selected === options[0] ? undefined : selected)} />
+  );
+}
+
+function showPrintTable(win: Window, title: string, rows: Array<Record<string, ExcelValue>>) {
+  const { document } = win;
+  document.title = title;
+  document.documentElement.lang = "id";
+
+  const style = document.createElement("style");
+  style.textContent = [
+    "body{font-family:system-ui,sans-serif;padding:24px}",
+    "h1{font-size:18px;margin-bottom:4px}",
+    "p{color:#666;font-size:12px;margin-top:0}",
+    "table{border-collapse:collapse;width:100%;font-size:11px}",
+    "th,td{border:1px solid #ccc;padding:5px 8px;text-align:left}",
+    "th{background:#f0f4f2}",
+  ].join("");
+  document.head.append(style);
+  const heading = document.createElement("h1");
+  heading.textContent = title;
+  const note = document.createElement("p");
+  note.textContent = "Pesantren Baitul Qur'an Al-Ikhwan · Dicetak " + new Date().toLocaleString("id-ID");
+  const table = document.createElement("table");
+  const headings = table.createTHead().insertRow();
+  const headers = Object.keys(rows[0]!);
+  for (const header of headers) {
+    const cell = document.createElement("th");
+    cell.scope = "col";
+    cell.textContent = header;
+    headings.append(cell);
+  }
+  const body = table.createTBody();
+  for (const row of rows) {
+    const tr = body.insertRow();
+    for (const header of headers) tr.insertCell().textContent = String(row[header] ?? "");
+  }
+  document.body.replaceChildren(heading, note, table);
+  win.print();
 }
 
 async function fetchData(
-  kind: Kind, filters: AttendanceFilters
+  kind: Kind, filters: Filters
 ): Promise<Array<Record<string, ExcelValue>>> {
   switch (kind) {
     case "santri": {
-      const res = await api.santri.list();
+      const res = await api.santri.list(filters.santri);
       return res.data.map((s: Santri) => ({
         NIS: s.nis,
         Nama: s.nama,
@@ -43,7 +97,7 @@ async function fetchData(
       }));
     }
     case "tasmi": {
-      const res = await api.tasmi.list({ limit: 200 });
+      const res = await api.tasmi.list({ ...filters.tasmi, limit: RECENT_LIMIT });
       return res.data.map((t: Tasmi) => ({
         Tanggal: t.tanggal,
         Santri: t.namaSantri,
@@ -57,7 +111,7 @@ async function fetchData(
       }));
     }
     case "evaluasi": {
-      const res = await api.evaluasi.list({ limit: 200 });
+      const res = await api.evaluasi.list({ ...filters.evaluasi, limit: RECENT_LIMIT });
       return res.data.map((e: Evaluasi) => ({
         Tanggal: e.tanggal,
         Sesi: e.sesi,
@@ -71,29 +125,26 @@ async function fetchData(
       }));
     }
     case "presensi": {
-      const res = await api.absensi.export(filters);
+      const res = await api.absensi.export(filters.presensi);
       return res.data.map(attendanceExcelRow);
     }
   }
 }
 
 export function ReportActions({ title, kind }: { title: string; kind: Kind }) {
-  const [dari, setDari] = useState("");
-  const [sampai, setSampai] = useState("");
-  const [sesi, setSesi] = useState("Semua Sesi");
-  const [status, setStatus] = useState("Semua Status");
-  const [busy, setBusy] = useState(false);
+  const { isAdmin, isKepsek } = useAuth();
+  const [filters, setFilters] = useState<Filters>({ santri: {}, tasmi: {}, evaluasi: {}, presensi: {} });
+  const [busy, setBusy] = useState<"excel" | "print" | null>(null);
+  const { dari, sampai, sesi, status } = filters.presensi;
   const invalid = kind === "presensi" && !!dari && !!sampai && dari > sampai;
-  const filters: AttendanceFilters = kind === "presensi" ? {
-    dari: dari || undefined,
-    sampai: sampai || undefined,
-    sesi: sesi === "Semua Sesi" ? undefined : sesi as Sesi,
-    status: status === "Semua Status" ? undefined : status as PresensiStatus,
-  } : {};
+
+  function update<K extends Kind, F extends keyof Filters[K]>(report: K, field: F, value: Filters[K][F]) {
+    setFilters((current) => ({ ...current, [report]: { ...current[report], [field]: value } }));
+  }
 
   const exportData = async () => {
     if (busy || invalid) return;
-    setBusy(true);
+    setBusy("excel");
     try {
       const rows = await fetchData(kind, filters);
       if (rows.length === 0) {
@@ -106,12 +157,12 @@ export function ReportActions({ title, kind }: { title: string; kind: Kind }) {
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   };
 
   const cetakPdf = () => {
-    if (invalid) return;
+    if (busy || invalid) return;
     // Safari iOS requires window.open to be synchronous with the user interaction.
     // So we open it BEFORE the async fetchData.
     let win: Window | null = null;
@@ -121,8 +172,14 @@ export function ReportActions({ title, kind }: { title: string; kind: Kind }) {
         toast.error("Popup diblokir — izinkan popup pada browser Anda untuk mencetak");
         return;
       }
-      win.document.write("<html><body><p style='font-family:sans-serif;'>Menyiapkan data cetak...</p></body></html>");
-      
+      // We retain the one-way handle needed for Safari's synchronous popup,
+      // but the print preview must not have access back to the dashboard.
+      win.opener = null;
+      setBusy("print");
+      const pending = win.document.createElement("p");
+      pending.textContent = "Menyiapkan data cetak...";
+      win.document.body.replaceChildren(pending);
+
       // Do the async fetch inside an IIFE so the outer function remains sync
       (async () => {
         try {
@@ -134,65 +191,68 @@ export function ReportActions({ title, kind }: { title: string; kind: Kind }) {
             if (win) win.close();
             return;
           }
-          const headers = Object.keys(rows[0]!);
-          
-          // Overwrite the loading text
-          if (win) {
-            win.document.open();
-            win.document.write(`<html dir="ltr"><head><title>${htmlText(title)}</title>
-              <style>
-                body{font-family:system-ui,sans-serif;padding:24px}
-                h1{font-size:18px;margin-bottom:4px}
-                p{color:#666;font-size:12px;margin-top:0}
-                table{border-collapse:collapse;width:100%;font-size:11px}
-                th,td{border:1px solid #ccc;padding:5px 8px;text-align:left}
-                th{background:#f0f4f2}
-              </style></head><body>
-              <h1>${htmlText(title)}</h1>
-              <p>Pesantren Baitul Qur'an Al-Ikhwan · Dicetak ${new Date().toLocaleString("id-ID")}</p>
-              <table><thead><tr>${headers
-                .map((h) => `<th>${htmlText(h)}</th>`)
-                .join("")}</tr></thead><tbody>${rows
-              .map(
-                (row) =>
-                  `<tr>${headers.map((h) => `<td>${htmlText(row[h])}</td>`).join("")}</tr>`
-              )
-              .join("")}</tbody></table>
-              <script>window.onload=()=>window.print()</script>
-              </body></html>`);
-            win.document.close();
-          }
+          if (win && !win.closed) showPrintTable(win, title, rows);
         } catch (err) {
           if (win) win.close();
           toast.error(errorMessage(err));
+        } finally {
+          setBusy(null);
         }
       })();
     } catch (err) {
       if (win) win.close();
+      setBusy(null);
       toast.error(errorMessage(err));
     }
   };
 
   return (
     <>
-      {kind === "presensi" && <div className="grid gap-3">
-        <div className="grid gap-3 sm:grid-cols-2">
-          <label className="text-sm">Tanggal awal <Input type="date" value={dari}
-            onChange={event => setDari(event.target.value)} /></label>
-          <label className="text-sm">Tanggal akhir <Input type="date" value={sampai}
-            onChange={event => setSampai(event.target.value)} /></label>
-        </div>
-        <FilterSelect label="Sesi laporan presensi" options={["Semua Sesi", "Subuh", "Maghrib"]}
-          className="w-full" value={sesi} onValueChange={setSesi} />
-        <FilterSelect label="Status laporan presensi" options={["Semua Status", "Hadir", "Izin", "Sakit"]}
-          className="w-full" value={status} onValueChange={setStatus} />
-        {invalid && <p role="alert" className="text-sm text-destructive">Tanggal awal tidak boleh setelah tanggal akhir.</p>}
-      </div>}
+      <div className="grid gap-3">
+        {kind !== "presensi" && (isAdmin || isKepsek) && (
+          <ReportFilter label="Halqah laporan" options={["Semua Halqah", ...HALQAH_OPTIONS.slice(1)]}
+            value={filters[kind].halqah} onChange={(value) => update(kind, "halqah", value)} />
+        )}
+        {kind === "santri" && <>
+          <ReportFilter label="Tingkatan laporan santri" options={["Semua Tingkatan", "1", "2", "3", "4", "5", "6"]}
+            value={filters.santri.tingkatan} onChange={(value) => update("santri", "tingkatan", value ? Number(value) : undefined)} />
+          <ReportFilter label="Status laporan santri" options={["Semua Status", "Aktif", "Tidak Aktif"]}
+            value={filters.santri.status} onChange={(value) => update("santri", "status", value as Filters["santri"]["status"])} />
+        </>}
+        {kind === "tasmi" && <>
+          <ReportFilter label="Jenis laporan tasmi" options={["Semua Jenis", "Pekanan", "Per 3 Bulan", "Per 6 Bulan"]}
+            value={filters.tasmi.jenis} onChange={(value) => update("tasmi", "jenis", value as Filters["tasmi"]["jenis"])} />
+          <ReportFilter label="Kelulusan laporan tasmi" options={["Semua Kelulusan", "Lulus", "Tidak Lulus"]}
+            value={filters.tasmi.kelulusan} onChange={(value) => update("tasmi", "kelulusan", value as Filters["tasmi"]["kelulusan"])} />
+        </>}
+        {kind === "evaluasi" && <>
+          <label className="text-sm">Tanggal evaluasi (WIB) <Input type="date" value={filters.evaluasi.tanggal ?? ""}
+            onChange={(event) => update("evaluasi", "tanggal", event.target.value || undefined)} /></label>
+          <ReportFilter label="Status laporan evaluasi" options={["Semua Status", "Tuntas", "Sedang", "Recovery"]}
+            value={filters.evaluasi.status} onChange={(value) => update("evaluasi", "status", value)} />
+        </>}
+        {(kind === "tasmi" || kind === "evaluasi") && (
+          <p className="text-xs text-muted-foreground">Ekspor dan cetak memuat hingga {RECENT_LIMIT} catatan terbaru sesuai filter.</p>
+        )}
+        {kind === "presensi" && <>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="text-sm">Tanggal awal <Input type="date" value={dari ?? ""}
+              onChange={(event) => update("presensi", "dari", event.target.value || undefined)} /></label>
+            <label className="text-sm">Tanggal akhir <Input type="date" value={sampai ?? ""}
+              onChange={(event) => update("presensi", "sampai", event.target.value || undefined)} /></label>
+          </div>
+          <ReportFilter label="Sesi laporan presensi" options={["Semua Sesi", "Subuh", "Maghrib"]}
+            value={sesi} onChange={(value) => update("presensi", "sesi", value as Filters["presensi"]["sesi"])} />
+          <ReportFilter label="Status laporan presensi" options={["Semua Status", "Hadir", "Izin", "Sakit"]}
+            value={status} onChange={(value) => update("presensi", "status", value as Filters["presensi"]["status"])} />
+          {invalid && <p role="alert" className="text-sm text-destructive">Tanggal awal tidak boleh setelah tanggal akhir.</p>}
+        </>}
+      </div>
       <div className="mt-4 flex gap-2.5">
-        <Button type="button" variant="outline" className="flex-1" onClick={() => void exportData()} disabled={busy || invalid}>
-          {busy ? "Menyiapkan Excel…" : "Ekspor Excel"}
+        <Button type="button" variant="outline" className="flex-1" onClick={() => void exportData()} disabled={busy !== null || invalid}>
+          {busy === "excel" ? "Menyiapkan Excel…" : "Ekspor Excel"}
         </Button>
-        <Button type="button" className="flex-1" onClick={cetakPdf} disabled={invalid}>
+        <Button type="button" className="flex-1" onClick={cetakPdf} disabled={busy !== null || invalid}>
           <Printer className="size-4" strokeWidth={2} />
           Cetak PDF
         </Button>

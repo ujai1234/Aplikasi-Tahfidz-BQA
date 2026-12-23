@@ -1,3 +1,7 @@
+import { clearToken, getToken, isLogoutPending, setToken } from "./tab-session";
+
+export { clearToken, getToken, getSessionTimeRemainingMs } from "./tab-session";
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "/api";
 
 export type Role = "Admin" | "Ustadz" | "Ustadzah" | "Kepsek";
@@ -310,68 +314,43 @@ export class ApiError extends Error {
   }
 }
 
-const TOKEN_KEY = "bqa_token";
-const SESSION_START_KEY = "bqa_session_start";
-export const SESSION_DURATION_MS = 5 * 60 * 1000; // 5 minutes in ms
-
-export function getToken(): string | null {
-  if (typeof window === "undefined") return null;
-
-  // Check if session has exceeded 5 minutes
-  const sessionStart = localStorage.getItem(SESSION_START_KEY);
-  if (sessionStart && Date.now() - Number(sessionStart) > SESSION_DURATION_MS) {
-    clearToken();
-    return null;
+function assertSessionAvailable(): void {
+  if (isLogoutPending()) {
+    throw new ApiError("Selesaikan keluar dari akun sebelum melanjutkan.", 401);
   }
-
-  return localStorage.getItem(TOKEN_KEY);
 }
 
-export function setToken(token: string): void {
-  localStorage.setItem(TOKEN_KEY, token);
-  localStorage.setItem(SESSION_START_KEY, String(Date.now()));
-}
-
-export function clearToken(): void {
-  localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(SESSION_START_KEY);
-}
-
-export function getSessionTimeRemainingMs(): number {
-  if (typeof window === "undefined") return 0;
-  const sessionStart = localStorage.getItem(SESSION_START_KEY);
-  if (!sessionStart) return 0;
-  const elapsed = Date.now() - Number(sessionStart);
-  return Math.max(0, SESSION_DURATION_MS - elapsed);
-}
-
-async function request<T>(
-  path: string,
-  options: RequestInit = {}
-): Promise<T> {
+async function fetchWithSession(path: string, options: RequestInit = {}): Promise<Response> {
+  assertSessionAvailable();
   const token = getToken();
   const headers = new Headers(options.headers);
   if (options.body) headers.set("Content-Type", "application/json");
   if (token) headers.set("Authorization", `Bearer ${token}`);
 
-  const res = await fetch(`${API_URL}${path}`, { credentials: "include", ...options, headers });
-  const data = res.headers.get("content-type")?.includes("application/json")
-    ? await res.json().catch(() => null)
-    : null;
-
-  if (!res.ok) {
-    if (res.status === 401) {
-      clearToken();
-    }
-    throw new ApiError(
-      (data?.error as string) ?? "Terjadi kesalahan pada server",
-      res.status,
-      data?.details
-    );
-  }
-  return data as T;
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options,
+    credentials: "include",
+    cache: "no-store",
+    headers,
+  });
+  assertSessionAvailable();
+  // A late response from an older request must not clear a newer login.
+  if (response.status === 401 && token && token === getToken()) clearToken();
+  return response;
 }
 
+async function request<T>(path: string, options?: RequestInit): Promise<T> {
+  const response = await fetchWithSession(path, options);
+  const data = response.headers.get("content-type")?.includes("application/json")
+    ? await response.json().catch(() => null)
+    : null;
+  assertSessionAvailable();
+  if (!response.ok) {
+    throw new ApiError(data?.error ?? "Terjadi kesalahan pada server", response.status, data?.details);
+  }
+  if (data === null) throw new ApiError("Respons server tidak valid.", response.status);
+  return data as T;
+}
 
 function qs(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams();
@@ -394,18 +373,19 @@ export const api = {
       setToken(data.token);
       return data;
     },
-    async googleToken() {
+    async googleToken(signal?: AbortSignal) {
       // Exchange the better-auth session cookie for a Tahfidz JWT token.
       // This is called after Google OAuth callback completes.
       const data = await request<{ token: string; user: PublicUser }>(
         "/auth/google-token",
-        { method: "POST" }
+        { method: "POST", signal }
       );
+      signal?.throwIfAborted();
       setToken(data.token);
       return data;
     },
-    me() {
-      return request<{ user: PublicUser; serverTime: string }>("/auth/me");
+    me(signal?: AbortSignal) {
+      return request<{ user: PublicUser; serverTime: string }>("/auth/me", { signal });
     },
     async refresh() {
       const data = await request<{ token: string; user: PublicUser }>(
@@ -684,13 +664,12 @@ export const api = {
           { method: "POST", body: JSON.stringify({ konfirmasi }) }
         );
       },
-      downloadJson() {
-        return fetch(`${API_URL}/backup/backup`, {
-          headers: { Authorization: `Bearer ${getToken()}` },
-        }).then(async (res) => {
-          if (!res.ok) throw new ApiError("Backup gagal", res.status);
-          return res.blob();
-        });
+      async downloadJson() {
+        const response = await fetchWithSession("/backup/backup");
+        if (!response.ok) throw new ApiError("Backup gagal", response.status);
+        const backup = await response.blob();
+        assertSessionAvailable();
+        return backup;
       },
     },
   };

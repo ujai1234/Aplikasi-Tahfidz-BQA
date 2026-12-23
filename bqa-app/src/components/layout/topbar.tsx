@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Bell, KeyRound, LogOut, Menu, Search, Settings, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -28,19 +27,16 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useAuth } from "@/components/providers/auth-provider";
 import { initialsOf } from "@/lib/utils";
 import { roleVariantLabel } from "@/lib/user-utils";
-import { api } from "@/lib/api";
+import { api, errorMessage } from "@/lib/api";
 
 export function Topbar({ onMenu }: { onMenu: () => void }) {
-  const router = useRouter();
   const { user, logout } = useAuth();
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const handleLogout = () => {
-    logout();
-    toast.info("Anda telah keluar dari sistem. Barakallah!");
-    router.push("/login");
+  const changePasswordDialog = (open: boolean) => {
+    setPasswordOpen(open);
+    if (!open) setNewPassword("");
   };
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
@@ -53,10 +49,9 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
     try {
       await api.auth.updatePassword(newPassword);
       toast.success("Password berhasil diperbarui! Silakan gunakan password baru pada sesi berikutnya.");
-      setPasswordOpen(false);
-      setNewPassword("");
-    } catch (err: any) {
-      toast.error(err.message || "Gagal memperbarui password");
+      changePasswordDialog(false);
+    } catch (err: unknown) {
+      toast.error(errorMessage(err));
     } finally {
       setIsSubmitting(false);
     }
@@ -152,14 +147,14 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onSelect={handleLogout}>
+            <DropdownMenuItem variant="destructive" onSelect={logout}>
               <LogOut /> Log Keluar
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
 
-      <Dialog open={passwordOpen} onOpenChange={setPasswordOpen}>
+      <Dialog open={passwordOpen} onOpenChange={changePasswordDialog}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>Ubah Password</DialogTitle>
@@ -170,7 +165,9 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
           <form onSubmit={handleUpdatePassword}>
             <div className="py-4">
               <Input
-                type="text"
+                type="password"
+                autoComplete="new-password"
+                aria-label="Password baru"
                 placeholder="Masukkan password baru..."
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
@@ -180,7 +177,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
               />
             </div>
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setPasswordOpen(false)}>
+              <Button type="button" variant="outline" onClick={() => changePasswordDialog(false)}>
                 Batal
               </Button>
               <Button type="submit" disabled={isSubmitting || newPassword.length < 6}>

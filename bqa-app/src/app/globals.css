@@ -30,9 +30,9 @@
   --shadow-card: 0 10px 25px -5px rgba(6, 95, 70, 0.05);
   --shadow-pop: 0 20px 25px -5px rgba(6, 95, 70, 0.1);
 
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-display: var(--font-sora), var(--font-inter), ui-sans-serif, sans-serif;
-  --font-arabic: var(--font-amiri), "Times New Roman", serif;
+  --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Sora Variable", "Inter Variable", ui-sans-serif, sans-serif;
+  --font-arabic: "Amiri", "Times New Roman", serif;
 
   --animate-fade-up: fade-up 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
   --animate-ping-ring: ping-ring 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
@@ -205,4 +205,9 @@
     background-color: var(--color-primary);
     color: #ffffff;
   }
+}
+
+/* A back/forward-cache restore checks the session before showing old content. */
+html[data-tahfidz-history-hidden] body {
+  display: none;
 }

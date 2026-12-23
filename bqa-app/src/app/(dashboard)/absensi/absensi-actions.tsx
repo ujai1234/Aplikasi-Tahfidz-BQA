@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, MapPin, RefreshCw, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -41,7 +41,7 @@ export function PresensiCard() {
   const eligible = !!user && (user.role === "Ustadz" || user.role === "Ustadzah") && !!user.halqah?.trim() && !["-", "—"].includes(user.halqah.trim()) && user.status !== "Nonaktif";
   const [geo, setGeo] = useState<GeoState | null>(null);
   const [geoError, setGeoError] = useState<string | null>(null);
-  const [isLocating, setIsLocating] = useState<boolean>(true);
+  const [isLocating, setIsLocating] = useState(false);
 
   const { data: status, isLoading, isError, refetch } = useQuery({
     queryKey: ["absensi", "status"],
@@ -62,6 +62,7 @@ export function PresensiCard() {
     }
 
     setIsLocating(true);
+    setGeo(null);
     setGeoError(null);
 
     try {
@@ -89,10 +90,6 @@ export function PresensiCard() {
       setGeoError(msg);
     }
   }, []);
-
-  useEffect(() => {
-    if (eligible) void detectLocation();
-  }, [detectLocation, eligible]);
 
   const presensiMutation = useMutation({
     mutationFn: () =>
@@ -255,7 +252,7 @@ export function PresensiCard() {
                   GPS Belum Terdeteksi
                 </p>
                 <p className="text-[11.5px] text-muted-foreground">
-                  {geoError ?? "Izinkan akses lokasi (pilih Akurat/Tepat) pada browser Anda"}
+                  {geoError ?? "Tekan Deteksi GPS saat sesi dibuka."}
                 </p>
               </div>
             )}
@@ -265,11 +262,11 @@ export function PresensiCard() {
             variant="outline"
             size="sm"
             onClick={detectLocation}
-            disabled={isLocating}
+            disabled={isLocating || !sesi.open || sudahPresensiSesiIni}
             className="shrink-0 text-xs cursor-pointer"
           >
             <RefreshCw className={`size-3.5 mr-1 ${isLocating ? "animate-spin" : ""}`} />
-            {isLocating ? "Mencari..." : "Segarkan"}
+            {isLocating ? "Mencari..." : geo ? "Segarkan GPS" : "Deteksi GPS"}
           </Button>
         </div>
 
@@ -286,7 +283,7 @@ export function PresensiCard() {
               2. Nyalakan Wi-Fi di HP untuk membantu satelit saat di dalam ruangan/masjid.
             </p>
             <p className="text-[11.5px] text-rose-700">
-              3. Buka Google Maps selama 3 detik hingga titik biru tepat, lalu kembali dan tekan tombol <strong>Segarkan</strong>.
+              3. Buka Google Maps selama 3 detik hingga titik biru tepat, lalu kembali dan tekan tombol untuk mendeteksi GPS lagi.
             </p>
           </div>
         )}
@@ -304,7 +301,7 @@ export function PresensiCard() {
               • Nyalakan <strong>Wi-Fi</strong> di HP untuk membantu triangulasi posisi saat berada di dalam ruangan kelas atau masjid.
             </p>
             <p className="text-[11.5px] text-amber-700">
-              • Setelah itu, kembali ke sini dan tekan tombol <strong>Segarkan</strong> di atas.
+              • Setelah itu, kembali ke sini dan tekan tombol untuk mendeteksi GPS lagi di atas.
             </p>
           </div>
         )}
@@ -413,7 +410,7 @@ export function PresensiCard() {
 
 export function OverrideForm() {
   const queryClient = useQueryClient();
-  const [username, setUsername] = useState("");
+  const [selectedUsername, setSelectedUsername] = useState("");
   const [selectedSlot, setSelectedSlot] = useState<Sesi | "">("");
   const { data: schedule, isError: scheduleError } = useQuery({
     queryKey: ["absensi", "status"],
@@ -433,11 +430,8 @@ export function OverrideForm() {
     (u) => (u.role === "Ustadz" || u.role === "Ustadzah") && !!u.halqah?.trim() && !["-", "—"].includes(u.halqah.trim())
   );
 
-  useEffect(() => {
-    if (!username && ustadzRows.length > 0) {
-      setUsername(String(ustadzRows[0]!.username));
-    }
-  }, [ustadzRows, username]);
+  // Manual entries require an explicit person; a changing roster must not select another user.
+  const username = ustadzRows.some((user) => user.username === selectedUsername) ? selectedUsername : "";
 
   const mutation = useMutation({
     mutationFn: (keterangan: string | null) =>
@@ -466,7 +460,7 @@ export function OverrideForm() {
       }}
     >
       <Field label="Nama Ustadz/Ustadzah" required>
-        <Select value={username} onValueChange={setUsername}>
+        <Select value={username} onValueChange={setSelectedUsername}>
           <SelectTrigger id="ustadz-override">
             <SelectValue placeholder="Pilih ustadz…" />
           </SelectTrigger>
