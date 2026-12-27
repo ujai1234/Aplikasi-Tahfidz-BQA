@@ -30,8 +30,8 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: "Menu Utama",
     items: [
-      { href: "/", label: "Dashboard Overview", icon: LayoutGrid },
-      { href: "/absensi", label: "Presensi Kehadiran", icon: Clock },
+      { href: "/", label: "Beranda", icon: LayoutGrid },
+      { href: "/absensi", label: "Presensi", icon: Clock },
       { href: "/data-santri", label: "Data Santri", icon: BookOpen },
       { href: "/evaluasi", label: "Input Evaluasi", icon: ClipboardList },
       { href: "/tasmi", label: "Input Tasmi'", icon: Award },
@@ -41,7 +41,7 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     title: "Manajemen & Sistem",
     items: [
-      { href: "/users", label: "Manajemen User", icon: Users, adminOnly: true },
+      { href: "/users", label: "Manajemen pengguna", icon: Users, adminOnly: true },
       {
         href: "/pengaturan",
         label: "Pengaturan",
@@ -57,3 +57,14 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
   },
 ];
+
+export function navigationFor(role?: Role) {
+  return NAV_GROUPS.map(group => ({
+    ...group,
+    items: group.items.filter(item =>
+      (!item.adminOnly || role === "Admin") &&
+      !(role === "Kepsek" && item.href === "/evaluasi") &&
+      !(role && item.hideFor?.includes(role))
+    ),
+  })).filter(group => group.items.length);
+}

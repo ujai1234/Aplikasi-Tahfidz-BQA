@@ -7,7 +7,7 @@ import { CompositionPie } from "../components/dashboard/composition-pie";
 import { PersentaseTargetChart } from "../components/dashboard/persentase-target-chart";
 import { RekapTasmiChart } from "../components/dashboard/rekap-tasmi-chart";
 import { MetricBars } from "../components/dashboard/metric-bars";
-import { countScale, trendChartModel } from "./tahfidz-chart";
+import { countScale, distributionStops, trendChartModel } from "./tahfidz-chart";
 import type { DashboardTrendWeek } from "./api";
 
 const rows: DashboardTrendWeek[] = [
@@ -106,4 +106,17 @@ test("tinted areas and lines only span adjacent complete weeks", () => {
  assert.doesNotMatch(gap,/<polyline/);
  assert.doesNotMatch(gap,/fill="url\(#/);
  assert.doesNotMatch(gap,/vs sebelumnya/);
+});
+
+test("halqah distribution uses cumulative boundaries and handles empty data", () => {
+  const parts = [2, 1, 5].map((total, i) => ({ total, color: ["red", "gold", "teal"][i] }));
+  assert.deepEqual(distributionStops(parts), ["red 0% 25%", "gold 25% 37.5%", "teal 37.5% 100%"]);
+  assert.deepEqual(distributionStops([{ total: 0, color: "red" }]), []);
+  assert.deepEqual(distributionStops([{ total: -1, color: "red" }]), []);
+});
+
+test("weekly picker exposes a button per week and selects the newest", () => {
+  const html = renderToStaticMarkup(<TrenPekananChart weeks={rows} />);
+  assert.equal(html.match(/aria-pressed=/g)?.length, rows.length);
+  assert.match(html, /aria-pressed="true">7 Des/);
 });

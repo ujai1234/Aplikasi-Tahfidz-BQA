@@ -17,13 +17,13 @@ export function PageHeader({
   return (
     <header
       className={cn(
-        "flex flex-wrap items-end justify-between gap-x-6 gap-y-3",
+        "bqa-heading flex flex-wrap items-end justify-between gap-x-6 gap-y-3",
         className
       )}
     >
       <div className="min-w-0 space-y-0.5">
         {arabic ? (
-          <p className="font-arabic text-base leading-relaxed text-primary/70">
+          <p lang="ar" dir="rtl" className="font-arabic text-left text-base leading-relaxed text-primary/70">
             {arabic}
           </p>
         ) : null}

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 // These match the original Google fonts without a build-time CDN download.
-import "@fontsource-variable/inter";
-import "@fontsource-variable/sora";
+import "@fontsource-variable/nunito-sans";
+import "@fontsource-variable/plus-jakarta-sans";
 import "@fontsource/amiri/400.css";
 import "@fontsource/amiri/700.css";
 import { Toaster } from "@/components/ui/sonner";

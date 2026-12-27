@@ -83,7 +83,7 @@ export function LoginForm() {
           <span className="w-full border-t border-slate-200 dark:border-slate-800" />
         </div>
         <div className="relative flex justify-center text-xs uppercase">
-          <span className="bg-card px-2 text-muted-foreground font-semibold">Atau login manual</span>
+          <span className="bg-card px-2 text-muted-foreground font-semibold">atau masuk dengan akun BQA</span>
         </div>
       </div>
 
@@ -126,7 +126,7 @@ export function LoginForm() {
           <button
             type="button"
             onClick={() => toast.info("Silakan hubungi Admin Pesantren untuk reset password")}
-            className="text-[12.5px] font-bold text-[#065f46] hover:text-[#d97706] hover:underline transition-colors"
+            className="text-[12.5px] font-bold text-emerald-800 dark:text-emerald-300 hover:text-[#d97706] hover:underline transition-colors"
           >
             Lupa password?
           </button>
@@ -136,7 +136,7 @@ export function LoginForm() {
           type="submit"
           size="lg"
           disabled={submitting || googleLoading}
-          className="w-full rounded-xl bg-gradient-to-r from-[#065f46] to-[#047857] hover:from-[#044e3a] hover:to-[#065f46] text-white font-bold shadow-md cursor-pointer"
+          className="w-full rounded-xl bg-primary hover:bg-emerald-900 text-white font-bold shadow-md cursor-pointer"
         >
           {submitting ? (
             <>

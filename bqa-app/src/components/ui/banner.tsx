@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 type Tone = "info" | "success" | "warning" | "danger";
 
 const tones: Record<Tone, string> = {
-  info: "border-info/25 bg-info-soft text-[#2b5490]",
+  info: "border-line bg-secondary text-secondary-foreground",
   success: "border-success/25 bg-success-soft text-[#116a3b]",
   warning: "border-warning/25 bg-warning-soft text-[#8a5406]",
   danger: "border-danger/25 bg-danger-soft text-[#8f2b2b]",

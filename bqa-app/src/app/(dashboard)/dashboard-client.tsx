@@ -48,6 +48,7 @@ import {
 } from "@/components/ui/table";
 import { OverviewKpis } from "@/components/dashboard/overview-kpis";
 import { PersentaseTargetChart } from "@/components/dashboard/persentase-target-chart";
+import { DistribusiDonut } from "@/components/dashboard/distribusi-donut";
 import { TrenPekananChart } from "@/components/dashboard/tren-pekanan-chart";
 import { RekapTasmiChart } from "@/components/dashboard/rekap-tasmi-chart";
 import { api, ApiError, errorMessage, type DashboardData, type DashboardFilterQuery, type DashboardPage } from "@/lib/api";
@@ -343,17 +344,12 @@ const tasmiReview = stats.tasmiPerluVerifikasi ?? 0;
 
 return (
   <div className="space-y-5">
-    <header className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-line bg-card p-4 shadow-sm sm:px-5">
-      <div className="flex min-w-0 items-start gap-3">
-        <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-linear-to-br from-teal-600 to-emerald-800 text-white shadow-sm">
-          <BookOpen aria-hidden="true" className="size-5" />
-        </div>
-        <div className="min-w-0">
-          <p className="text-[10px] font-bold tracking-[0.12em] text-teal-800 uppercase dark:text-teal-300">Dashboard Overview</p>
-          <h1 className="font-display text-xl font-extrabold tracking-tight text-ink sm:text-[1.75rem]">Monitoring Tahfidz</h1>
-          <p className="mt-0.5 text-xs text-muted-foreground">{isSupervisor ? "Ringkasan pengawas" : "Ringkasan halqah Anda"} · {scope}</p>
-        </div>
+    <header className="tahfidz-banner">
+      <div>
+        <h1 className="font-display text-2xl font-semibold sm:text-3xl">Monitoring Tahfidz</h1>
+        <p className="mt-2 text-sm text-muted-foreground">{isSupervisor ? "Ringkasan pengawas" : "Ringkasan halqah Anda"} · {scope}</p>
       </div>
+    </header>
       <div className="flex flex-wrap items-center gap-2 text-xs">
         <span className="rounded-full bg-teal-50 px-3 py-1.5 font-semibold text-teal-900 dark:bg-teal-950 dark:text-teal-200">{data.filterInfo?.label ?? "Periode aktif"}</span>
         <span className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-muted-foreground"><Calendar aria-hidden="true" className="size-3.5" />{todayFormatted} · WIB</span>
@@ -361,7 +357,7 @@ return (
           <Filter aria-hidden="true" className="size-4" />{filtersOpen ? "Tutup filter" : "Ubah filter"}
         </Button>
       </div>
-    </header>
+
 
       {/* Filter Bar: Tanggal, Bulan, Tahun, dan Halqah */}
       <div id="tahfidz-dashboard-filters" hidden={!filtersOpen}>
@@ -878,6 +874,13 @@ return (
         </CardContent>
       </Card>
 
+      {distribusiHalqah.length > 0 && (
+        <details className="rounded-2xl border border-line bg-card">
+          <summary className="px-5 py-4 text-sm font-semibold">Lihat diagram distribusi santri per halqah</summary>
+          <DistribusiDonut data={distribusiHalqah} />
+        </details>
+      )}
+
       {/* Progres per Halqah */}
       {capaianHalqah.length > 0 && (
         <Card className="border-line bg-card shadow-2xs">
@@ -909,8 +912,8 @@ return (
                     key={item.name}
                     className="rounded-xl border border-line bg-slate-50/50 p-3.5"
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13px] font-bold text-ink truncate">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[13px] font-bold text-ink wrap-anywhere">
                         {item.name}
                       </span>
                       <Badge variant={totalEvaluasi > 0 ? "success" : "neutral"}>

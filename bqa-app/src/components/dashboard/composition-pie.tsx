@@ -1,11 +1,11 @@
-import { useId } from "react";
+
 
 type Part = { label: string; count: number };
 const numberFormat = new Intl.NumberFormat("id-ID");
 const percentFormat = new Intl.NumberFormat("id-ID", { style: "percent", maximumFractionDigits: 1 });
 
 export function CompositionPie({ primary, remainder }: { primary: Part; remainder: Part }) {
-  const id = useId();
+
   const total = primary.count + remainder.count;
   const hasData = [primary.count, remainder.count, total].every(Number.isSafeInteger)
     && primary.count >= 0 && remainder.count >= 0 && total > 0;
@@ -15,21 +15,13 @@ export function CompositionPie({ primary, remainder }: { primary: Part; remainde
   const toAngle = (part: number) => 2 * Math.PI * part;
   const point = (part: number, r: number) => [140 + r * Math.sin(toAngle(part)), 85 - r * Math.cos(toAngle(part))];
   const [endX, endY] = point(share, 64);
-  const colors = ["#0d9488", "#a5b4fc"];
+  const colors = ["#087a70", "#d89932"];
 
   return <figure className="space-y-1" data-chart-style="labeled-composition-donut">
     <svg viewBox="0 0 280 176" aria-hidden="true" className="mx-auto block w-full max-w-[18rem]">
-      <defs>
-        <linearGradient id={`${id}-covered`} x1="0" x2="1" y1="0" y2="1">
-          <stop offset="0%" stopColor="#2dd4bf" /><stop offset="100%" stopColor="#0f766e" />
-        </linearGradient>
-        <linearGradient id={`${id}-uncovered`} x1="0" x2="1" y1="0" y2="1">
-          <stop offset="0%" stopColor="#c7d2fe" /><stop offset="100%" stopColor="#818cf8" />
-        </linearGradient>
-      </defs>
-      <circle cx="140" cy="85" r="64" fill={`url(#${id}-${share === 1 ? "covered" : "uncovered"})`} />
+      <circle cx="140" cy="85" r="64" fill={colors[share === 1 ? 0 : 1]} />
       {share > 0 && share < 1 && <path d={`M 140 85 L 140 21 A 64 64 0 ${share > 0.5 ? 1 : 0} 1 ${endX} ${endY} Z`}
-        fill={`url(#${id}-covered)`} stroke="var(--card)" strokeWidth="1.4" />}
+        fill={colors[0]} stroke="var(--card)" strokeWidth="1.4" />}
       <circle cx="140" cy="85" r="37" className="fill-card" />
       <text x="140" y="83" textAnchor="middle" className="fill-ink text-[22px] font-extrabold tabular-nums">{numberFormat.format(total)}</text>
       <text x="140" y="99" textAnchor="middle" className="fill-muted-foreground text-[11px]">Santri aktif</text>

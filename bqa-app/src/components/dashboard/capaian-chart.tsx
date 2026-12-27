@@ -43,9 +43,9 @@ export function CapaianChart({
                     {halqah.value}%
                   </span>
                   <div
-                    className="w-full max-w-10 origin-bottom animate-grow-bar rounded-b-sm rounded-t-lg bg-gradient-to-b from-[#27ab7d] to-primary shadow-[inset_0_-3px_0_rgba(0,0,0,0.08)]"
+                    className="w-full max-w-10 origin-bottom animate-grow-bar rounded-b-sm rounded-t-lg bg-teal-700 dark:bg-teal-400 shadow-[inset_0_-3px_0_rgba(0,0,0,0.08)]"
                     style={{
-                      height: `${Math.max(halqah.value, 2)}%`,
+                      height: `${Math.min(100, Math.max(halqah.value, 0))}%`,
                       animationDelay: `${index * 70}ms`,
                     }}
                   />

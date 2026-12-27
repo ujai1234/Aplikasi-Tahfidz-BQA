@@ -19,3 +19,15 @@ export function trendChartModel(weeks: DashboardTrendWeek[]) {
   } : undefined;
   return { lastComplete, changes, ...countScale(Math.max(0, ...weeks.flatMap(w => [w.evaluated, w.tested]))) };
 }
+
+// Derive adjacent arcs from counts, avoiding gaps from rounded percentages.
+export function distributionStops(items: { total: number; color: string }[]) {
+  const total = items.reduce((sum, item) => sum + item.total, 0);
+  if (!total || items.some(item => !Number.isSafeInteger(item.total) || item.total < 0)) return [];
+  let offset = 0;
+  return items.map(item => {
+    const start = offset;
+    offset += item.total;
+    return `${item.color} ${100 * start / total}% ${100 * offset / total}%`;
+  });
+}

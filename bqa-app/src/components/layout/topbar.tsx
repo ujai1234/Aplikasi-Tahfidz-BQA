@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import { usePathname } from "next/navigation";
+import { navigationFor } from "@/lib/nav";
 import Link from "next/link";
-import { Bell, KeyRound, LogOut, Menu, Search, Settings, UserRound } from "lucide-react";
+import { Bell, KeyRound, LogOut, Menu, Settings, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,6 +33,8 @@ import { api, errorMessage } from "@/lib/api";
 
 export function Topbar({ onMenu }: { onMenu: () => void }) {
   const { user, logout } = useAuth();
+  const path = usePathname();
+  const page = navigationFor(user?.role).flatMap(group => group.items).find(item => item.href === path);
   const [passwordOpen, setPasswordOpen] = useState(false);
   const [newPassword, setNewPassword] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -69,16 +73,12 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
         <Menu className="size-5" />
       </Button>
 
-      <div className="ml-auto flex items-center gap-3">
-        <div className="relative hidden md:block">
-          <Search className="absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground" />
-          <input
-            type="search"
-            placeholder="Cari santri, ustadz…"
-            aria-label="Pencarian"
-            className="h-10 w-56 rounded-xl border border-transparent bg-[#ebf1ed] pr-3.5 pl-10 text-[13px] text-ink outline-none transition-colors placeholder:text-[#77877c] focus:border-primary focus:bg-surface dark:bg-black/20"
-          />
-        </div>
+      <div className="min-w-0">
+        <p className="text-xs text-muted-foreground">{user?.role}</p>
+        <p className="font-display truncate text-sm font-semibold">{page?.label}</p>
+      </div>
+      <div className="ml-auto flex items-center gap-1 sm:gap-3">
+
 
         <ThemeToggle />
 
@@ -115,7 +115,7 @@ export function Topbar({ onMenu }: { onMenu: () => void }) {
                 </AvatarFallback>
               </Avatar>
               <span className="hidden leading-tight sm:block">
-                <span className="block text-[13px] font-bold">{user?.nama}</span>
+                <span className="block max-w-44 truncate text-[13px] font-bold">{user?.nama}</span>
                 <span className="block text-[11px] text-muted-foreground">
                   {roleVariantLabel(user)}
                 </span>

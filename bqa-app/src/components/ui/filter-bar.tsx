@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 
 export function FilterBar({ children }: { children: ReactNode }) {
   return (
-    <div className="flex flex-wrap items-center gap-2.5 border-b border-line px-5 py-3.5">
+    <div className="filter-bar flex flex-wrap items-center gap-2.5 border-b border-line px-5 py-3.5">
       {children}
     </div>
   );

@@ -1,4 +1,6 @@
-import { useId } from "react";
+"use client";
+
+import { useId, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { DashboardTrendWeek } from "@/lib/api";
 import { trendChartModel } from "@/lib/tahfidz-chart";
@@ -10,8 +12,8 @@ const count = new Intl.NumberFormat("id-ID");
 const signed = new Intl.NumberFormat("id-ID", { signDisplay: "exceptZero" });
 const dayMs = 86400000;
 const series = [
-  { label: "Santri dievaluasi", key: "evaluated", color: "#0284c7", tone: "text-sky-700 dark:text-sky-400", solid: true },
-  { label: "Santri ikut Tasmi’", key: "tested", color: "#ea580c", tone: "text-orange-700 dark:text-orange-400", solid: false },
+  { label: "Santri dievaluasi", key: "evaluated", color: "#087a70", tone: "text-teal-700 dark:text-teal-300", solid: true },
+  { label: "Santri ikut Tasmi’", key: "tested", color: "#d89932", tone: "text-amber-700 dark:text-amber-300", solid: false },
 ] as const;
 
 function completeRuns(weeks: DashboardTrendWeek[]) {
@@ -30,6 +32,8 @@ function completeRuns(weeks: DashboardTrendWeek[]) {
 
 export function TrenPekananChart({ weeks = [] }: { weeks?: DashboardTrendWeek[] }) {
   const gradient = useId();
+  const [selected, select] = useState<string>();
+  const current = weeks.find(w => w.start === selected) ?? weeks.at(-1);
   const model = trendChartModel(weeks);
   const hasActivity = weeks.some(week => week.evaluated || week.tested);
   const partial = weeks.find(w => w.partial);
@@ -84,12 +88,23 @@ export function TrenPekananChart({ weeks = [] }: { weeks?: DashboardTrendWeek[] 
             </g>)}
             {weeks.map((week, i) => <g key={week.start}>
               <text x={x(i)} y="162" textAnchor="middle" className="fill-slate-600 text-[14px] dark:fill-slate-300">{dayLabel(week.start)}{week.partial ? "*" : ""}</text>
-              <rect x={x(i) - 20} y="16" width="40" height="128" fill="transparent">
+              <rect onPointerEnter={() => select(week.start)} onClick={() => select(week.start)}
+                x={x(i) - 22} y="16" width="44" height="128" rx="5" className="cursor-pointer"
+                fill={current === week ? "currentColor" : "transparent"} fillOpacity=".06">
                 <title>{`${weekLabel(week)}${week.partial ? " (belum lengkap)" : ""} · Evaluasi: ${count.format(week.evaluated)} · Tasmi’: ${count.format(week.tested)} santri`}</title>
               </rect>
             </g>)}
             <text x="225" y="182" textAnchor="middle" className="fill-slate-600 text-[12px] dark:fill-slate-300">Pekan mulai (WIB)</text>
           </svg>
+          {current && <div className="week-picker">
+            <div role="group" aria-label="Pilih pekan" className="flex flex-wrap gap-1">
+              {weeks.map(w => <button type="button" key={w.start} aria-pressed={current === w}
+                onClick={() => select(w.start)}>{dayLabel(w.start)}</button>)}
+            </div>
+            <p aria-live="polite" className="mt-2 text-xs tabular-nums">
+              {weekLabel(current)}{current.partial ? "*" : ""} · Evaluasi <strong>{count.format(current.evaluated)}</strong> · Tasmi’ <strong>{count.format(current.tested)}</strong> santri
+            </p>
+          </div>}
           {partial && <p className="mt-1 text-xs text-muted-foreground">* Pekan berjalan s.d. {dayLabel(partial.cutoff)}.</p>}
         </figure>
         <details className="text-xs">

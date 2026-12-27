@@ -1,21 +1,19 @@
 "use client"
 
+import { TableRegion } from "./table-region"
 import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
 function Table({ className, ...props }: React.ComponentProps<"table">) {
   return (
-    <div
-      data-slot="table-container"
-      className="relative w-full overflow-x-auto"
-    >
+    <TableRegion label={props["aria-label"] ?? "Tabel data"}>
       <table
         data-slot="table"
         className={cn("w-full caption-bottom text-[13.5px]", className)}
         {...props}
       />
-    </div>
+    </TableRegion>
   )
 }
 

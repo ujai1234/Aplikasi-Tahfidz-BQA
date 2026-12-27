@@ -16,17 +16,16 @@ export function FilterSelect({
   value?: string
   onValueChange?: (value: string) => void
 }) {
-  const controlled = onValueChange !== undefined
 
   return (
     <Select
-      {...(controlled ? { value, onValueChange } : { defaultValue: options[0] })}
+      value={value} defaultValue={value === undefined ? options[0] : undefined} onValueChange={onValueChange}
     >
       <SelectTrigger
         aria-label={label}
         className={cn("h-10 w-auto min-w-36 bg-surface text-[13px]", className)}
       >
-        <SelectValue />
+        <SelectValue placeholder={options[0]} />
       </SelectTrigger>
       <SelectContent position="popper" align="start">
         {options.map((option) => (
