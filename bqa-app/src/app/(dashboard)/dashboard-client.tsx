@@ -198,6 +198,8 @@ export function DashboardClient() {
   const todayFormatted = useMemo(() => tanggalIndoFormat(new Date()), []);
   const [selectedPresensiTab, setSelectedPresensiTab] = useState<string | null>(null);
   const [selectedInputTab, setSelectedInputTab] = useState<string | null>(null);
+  const views = ["Ringkasan", "Grafik", "Presensi", "Aktivitas", "Tindak lanjut"] as const;
+  const [view, setView] = useState<typeof views[number]>("Ringkasan");
   const [filtersOpen, setFiltersOpen] = useState(false);
 
     // Filter States
@@ -644,34 +646,11 @@ return (
           Perlu cek data: {data.filterInfo?.evaluasiTanpaSantri ?? 0} evaluasi dan {data.filterInfo?.tasmiTanpaSantri ?? 0} Tasmi’ belum terhubung ke data santri, sehingga tidak masuk grafik.
         </p>
       )}
-      <OverviewKpis stats={stats} scope={scope} supervisor={isSupervisor} />
-
-      <section aria-label="Analisis pembelajaran Tahfidz" className="grid min-w-0 items-stretch gap-4 md:grid-cols-2 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,0.95fr)_minmax(0,1.15fr)]">
-        <div className="min-w-0 md:col-span-2 xl:col-span-1"><TrenPekananChart weeks={data.weeklyTrend} /></div>
-        <PersentaseTargetChart view="composition" evaluated={evaluated} totalSantri={stats.totalSantri} />
-        <PersentaseTargetChart view="comparison" data={persentaseCapaian} evaluated={evaluated} totalSantri={stats.totalSantri} />
-      </section>
-
-      <section aria-label="Hasil ujian dan langkah berikutnya" className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
-        <RekapTasmiChart data={rekapPredikat} tested={stats.testedTasmiCount ?? 0} />
-        <Card className="h-full min-w-0 rounded-2xl shadow-sm">
-          <CardHeader className="border-b border-line pb-4"><CardTitle>Prioritas Tindak Lanjut</CardTitle><CardDescription>{scope} · {data.filterInfo?.label ?? "Periode terpilih"}</CardDescription></CardHeader>
-          <CardContent>
-            <ul className="space-y-2.5">
-              {[
-                { total: missingEval, label: "Belum ada catatan evaluasi", href: "#santri-belum-dievaluasi", action: "Lihat daftar" },
-                { total: stats.recovery, label: "Perlu pendampingan (Recovery)", href: "#santri-perlu-perhatian", action: "Lihat daftar" },
-                { total: tasmiReview, label: "Hasil Tasmi’ perlu verifikasi", href: "/tasmi", action: "Buka Tasmi’" },
-              ].map(item => <li key={item.label} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line px-3 py-2.5">
-                <span className="flex items-center gap-2 text-xs text-muted-foreground"><strong className="min-w-7 text-base tabular-nums text-ink">{item.total.toLocaleString("id-ID")}</strong>{item.label}</span>
-                <Link href={item.href} aria-label={`${item.action}: ${item.label}`} className="rounded-md px-1 text-xs font-semibold text-teal-800 underline underline-offset-2 focus-visible:ring-2 dark:text-teal-200">{item.action}</Link>
-              </li>)}
-            </ul>
-          </CardContent>
-        </Card>
-      </section>
-
-      {/* Presensi Status Alert Banner */}
+      <nav aria-label="Bagian beranda" className="home-switch">
+        {views.map(name => <button type="button" key={name} aria-pressed={view === name}
+          onClick={() => setView(name)}>{name}</button>)}
+      </nav>
+      {(view === "Ringkasan" || view === "Presensi") && (
       <div
         className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 shadow-2xs transition-all ${isPresensiOpen
             ? "border-emerald-200 bg-emerald-50/70 text-emerald-900"
@@ -701,6 +680,111 @@ return (
         )}
       </div>
 
+      )}
+      {view === "Ringkasan" && <>
+        <OverviewKpis stats={stats} scope={scope} supervisor={isSupervisor} />
+        <section className="grid gap-4 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
+        <TrenPekananChart weeks={data.weeklyTrend} />
+        <Card className="h-full min-w-0 rounded-2xl shadow-sm">
+          <CardHeader className="border-b border-line pb-4"><CardTitle>Prioritas Tindak Lanjut</CardTitle><CardDescription>{scope} · {data.filterInfo?.label ?? "Periode terpilih"}</CardDescription></CardHeader>
+          <CardContent>
+            <ul className="space-y-2.5">
+              {[
+                { total: missingEval, label: "Belum ada catatan evaluasi", href: "#santri-belum-dievaluasi", action: "Lihat daftar" },
+                { total: stats.recovery, label: "Perlu pendampingan (Recovery)", href: "#santri-perlu-perhatian", action: "Lihat daftar" },
+                { total: tasmiReview, label: "Hasil Tasmi’ perlu verifikasi", href: "/tasmi", action: "Buka Tasmi’" },
+              ].map(item => <li key={item.label} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line px-3 py-2.5">
+                <span className="flex items-center gap-2 text-xs text-muted-foreground"><strong className="min-w-7 text-base tabular-nums text-ink">{item.total.toLocaleString("id-ID")}</strong>{item.label}</span>
+                <Link onClick={event => {
+                  if (!item.href.startsWith("#")) return;
+                  event.preventDefault();
+                  setView("Tindak lanjut");
+                  requestAnimationFrame(() => document.getElementById(item.href.slice(1))?.focus());
+                }} href={item.href} aria-label={`${item.action}: ${item.label}`} className="rounded-md px-1 text-xs font-semibold text-teal-800 underline underline-offset-2 focus-visible:ring-2 dark:text-teal-200">{item.action}</Link>
+              </li>)}
+            </ul>
+          </CardContent>
+        </Card>
+        </section>
+      </>}
+      {view === "Grafik" && <>
+        <section aria-label="Analisis pembelajaran Tahfidz" className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <PersentaseTargetChart view="composition" evaluated={evaluated} totalSantri={stats.totalSantri} />
+        <PersentaseTargetChart view="comparison" data={persentaseCapaian} evaluated={evaluated} totalSantri={stats.totalSantri} />
+        <RekapTasmiChart data={rekapPredikat} tested={stats.testedTasmiCount ?? 0} />
+        </section>
+      {distribusiHalqah.length > 0 && (
+        <details className="rounded-2xl border border-line bg-card">
+          <summary className="px-5 py-4 text-sm font-semibold">Lihat diagram distribusi santri per halqah</summary>
+          <DistribusiDonut data={distribusiHalqah} />
+        </details>
+      )}
+
+      {/* Progres per Halqah */}
+      {capaianHalqah.length > 0 && (
+        <Card className="border-line bg-card shadow-2xs">
+          <CardHeader className="border-b border-line pb-4">
+            <div className="flex items-center gap-2">
+              <Layers className="size-4.5 text-emerald-700 shrink-0" />
+              <div>
+                <CardTitle>Capaian &amp; Sebaran Santri per Halqah</CardTitle>
+                <CardDescription>
+                  Rekap status target santri dan jumlah anggota tiap halqah
+                </CardDescription>
+              </div>
+            </div>
+            <CardAction>
+              <LinkMore href="/data-santri">Data Santri</LinkMore>
+            </CardAction>
+          </CardHeader>
+          <CardContent className="pt-4">
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {capaianHalqah.map((item) => {
+                const dist = distMap.get(item.name);
+                const totalSantri = item.totalSantri ?? dist?.total ?? 0;
+                const totalEvaluasi = item.totalEvaluasi ?? 0;
+                const tuntas = item.tuntas ?? 0;
+                const sedang = item.sedang ?? 0;
+                const recovery = item.recovery ?? 0;
+                return (
+                  <div
+                    key={item.name}
+                    className="rounded-xl border border-line bg-slate-50/50 p-3.5"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[13px] font-bold text-ink wrap-anywhere">
+                        {item.name}
+                      </span>
+                      <Badge variant={totalEvaluasi > 0 ? "success" : "neutral"}>
+                        {item.value == null ? "Belum dievaluasi" : `${item.value}% tuntas dari santri aktif`}
+                      </Badge>
+                    </div>
+                    <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
+                      <div
+                        className="h-full rounded-full bg-emerald-600 transition-all"
+                        style={{ width: `${Math.min(100, Math.max(0, item.value ?? 0))}%` }}
+                      />
+                    </div>
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-[11.5px] text-muted-foreground">
+                      <span className="font-medium text-ink">
+                        {totalSantri} santri{dist ? ` (${dist.percent}%)` : ""}
+                      </span>
+                      <span className="tabular-nums">
+                        {totalEvaluasi > 0
+                          ? `${tuntas} Tuntas · ${sedang} Sedang · ${recovery} Recovery${item.perluVerifikasi ? ` · ${item.perluVerifikasi} perlu verifikasi` : ""}`
+                          : "Belum ada evaluasi"}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      </>}
+      {view === "Presensi" && <>
       {/* Jadwal hari ini, terpisah dari ringkasan periode. */}
       <div className="grid gap-3.5 md:grid-cols-2">
         <Card className="border-line bg-card shadow-2xs transition-all hover:shadow-sm">
@@ -874,76 +958,8 @@ return (
         </CardContent>
       </Card>
 
-      {distribusiHalqah.length > 0 && (
-        <details className="rounded-2xl border border-line bg-card">
-          <summary className="px-5 py-4 text-sm font-semibold">Lihat diagram distribusi santri per halqah</summary>
-          <DistribusiDonut data={distribusiHalqah} />
-        </details>
-      )}
-
-      {/* Progres per Halqah */}
-      {capaianHalqah.length > 0 && (
-        <Card className="border-line bg-card shadow-2xs">
-          <CardHeader className="border-b border-line pb-4">
-            <div className="flex items-center gap-2">
-              <Layers className="size-4.5 text-emerald-700 shrink-0" />
-              <div>
-                <CardTitle>Capaian &amp; Sebaran Santri per Halqah</CardTitle>
-                <CardDescription>
-                  Rekap status target santri dan jumlah anggota tiap halqah
-                </CardDescription>
-              </div>
-            </div>
-            <CardAction>
-              <LinkMore href="/data-santri">Data Santri</LinkMore>
-            </CardAction>
-          </CardHeader>
-          <CardContent className="pt-4">
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {capaianHalqah.map((item) => {
-                const dist = distMap.get(item.name);
-                const totalSantri = item.totalSantri ?? dist?.total ?? 0;
-                const totalEvaluasi = item.totalEvaluasi ?? 0;
-                const tuntas = item.tuntas ?? 0;
-                const sedang = item.sedang ?? 0;
-                const recovery = item.recovery ?? 0;
-                return (
-                  <div
-                    key={item.name}
-                    className="rounded-xl border border-line bg-slate-50/50 p-3.5"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[13px] font-bold text-ink wrap-anywhere">
-                        {item.name}
-                      </span>
-                      <Badge variant={totalEvaluasi > 0 ? "success" : "neutral"}>
-                        {item.value == null ? "Belum dievaluasi" : `${item.value}% tuntas dari santri aktif`}
-                      </Badge>
-                    </div>
-                    <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
-                      <div
-                        className="h-full rounded-full bg-emerald-600 transition-all"
-                        style={{ width: `${Math.min(100, Math.max(0, item.value ?? 0))}%` }}
-                      />
-                    </div>
-                    <div className="mt-2 flex flex-wrap items-center justify-between gap-1 text-[11.5px] text-muted-foreground">
-                      <span className="font-medium text-ink">
-                        {totalSantri} santri{dist ? ` (${dist.percent}%)` : ""}
-                      </span>
-                      <span className="tabular-nums">
-                        {totalEvaluasi > 0
-                          ? `${tuntas} Tuntas · ${sedang} Sedang · ${recovery} Recovery${item.perluVerifikasi ? ` · ${item.perluVerifikasi} perlu verifikasi` : ""}`
-                          : "Belum ada evaluasi"}
-                      </span>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
+      </>}
+      {view === "Aktivitas" && <>
       {/* Data Input Ustadz: Evaluasi, Tasmi', dan Aktivitas Halqah */}
       <Card className="border-line bg-card shadow-2xs">
         <CardHeader className="border-b border-line pb-4">
@@ -1192,8 +1208,10 @@ return (
         </CardContent>
       </Card>
 
+      </>}
+      {view === "Tindak lanjut" && <>
       {/* Bottom Table: Santri Perlu Perhatian Khusus */}
-      <Card id="santri-perlu-perhatian" className="overflow-hidden border-line bg-card shadow-2xs">
+      <Card tabIndex={-1} id="santri-perlu-perhatian" className="overflow-hidden border-line bg-card shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-slate-50/50 p-4.5">
           <div className="flex items-center gap-2">
             <AlertTriangle className="size-4.5 text-rose-600 shrink-0" />
@@ -1254,7 +1272,7 @@ return (
         {renderPagination("perhatian")}
       </Card>
 
-      <Card id="santri-belum-dievaluasi" className="overflow-hidden border-line bg-card shadow-2xs">
+      <Card tabIndex={-1} id="santri-belum-dievaluasi" className="overflow-hidden border-line bg-card shadow-2xs">
         <CardHeader className="border-b border-line">
           <CardTitle>Santri Belum Dievaluasi ({stats.belumEvaluasi ?? 0})</CardTitle>
           <CardDescription>Santri aktif tanpa catatan evaluasi pada periode yang dipilih.</CardDescription>
@@ -1277,6 +1295,7 @@ return (
         </Table>
         {renderPagination("belumEvaluasi")}
       </Card>
+      </>}
     </div>
-    );
+  );
 }

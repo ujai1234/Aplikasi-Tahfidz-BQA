@@ -21,11 +21,16 @@ export function createApp() {
   const app = express();
 
   app.use(cors({ origin: env.CORS_ORIGIN.split(",").map((o) => o.trim()) }));
+  app.use("/api", (_req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    res.set("X-Content-Type-Options", "nosniff");
+    next();
+  });
   app.use(express.json({ limit: "1mb" }));
 
   app.use((req, _res, next) => {
     const time = new Date().toISOString();
-    console.log(`[${time}] ${req.method} ${req.originalUrl}`);
+    console.log(`[${time}] ${req.method} ${req.path}`);
     next();
   });
 
@@ -71,7 +76,16 @@ export function createApp() {
         });
         return;
       }
-      console.error("[error]", err);
+      const code = err instanceof Error && "code" in err ? String(err.code) : "";
+      if (code.startsWith("SQLITE_BUSY") || code.startsWith("SQLITE_LOCKED")) {
+        res.set("Retry-After", "3").status(503).json({ error: "Database sedang sibuk. Tunggu sebentar lalu coba lagi." });
+        return;
+      }
+      if (err instanceof SyntaxError && "status" in err && err.status === 400) {
+        res.status(400).json({ error: "Format permintaan tidak valid." });
+        return;
+      }
+      console.error("[error]", _req.method, _req.path, code || "internal");
       res.status(500).json({ error: "Terjadi kesalahan internal server" });
     }
   );

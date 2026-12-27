@@ -86,7 +86,7 @@ test("dashboard KPI uses written sessions and real coverage; missing Tasmi does 
 test("composition and comparison can be placed in separate dashboard panels", () => {
  const data=[{name:"Tuntas target",count:2,percent:25,color:"#0f766e"}];
  const composition=renderToStaticMarkup(<PersentaseTargetChart view="composition" data={data} evaluated={2} totalSantri={8}/>);
- assert.match(composition,/r="37"/);
+ assert.match(composition,/r="47"/);
  assert.match(composition,/75%/);
  assert.doesNotMatch(composition,/Tuntas target/);
  const comparison=renderToStaticMarkup(<PersentaseTargetChart view="comparison" data={data} evaluated={2} totalSantri={8}/>);
@@ -97,13 +97,13 @@ test("composition and comparison can be placed in separate dashboard panels", ()
 test("tinted areas and lines only span adjacent complete weeks", () => {
  const chart=renderToStaticMarkup(<TrenPekananChart weeks={rows}/>);
  assert.equal(chart.match(/<linearGradient/g)?.length, 2);
- assert.equal(chart.match(/<polyline/g)?.length, 2);
+ assert.equal(chart.match(/vector-effect="non-scaling-stroke"/g)?.length, 2);
  assert.equal(chart.match(/data-partial="true"/g)?.length, 2);
  assert.match(chart,/stroke-dasharray="6 4"/);
  assert.match(chart,/Evaluasi: 9 · Tasmi’: 1 santri/);
- assert.match(chart,/points="56,59 220,35"/);
+ assert.match(chart,/M [\d.]+ 67.5 C [^"]+ 36.5"/);
  const gap=renderToStaticMarkup(<TrenPekananChart weeks={[rows[0], {...rows[2], partial:false, evaluated:3}]}/>);
- assert.doesNotMatch(gap,/<polyline/);
+ assert.doesNotMatch(gap,/vector-effect="non-scaling-stroke"/);
  assert.doesNotMatch(gap,/fill="url\(#/);
  assert.doesNotMatch(gap,/vs sebelumnya/);
 });

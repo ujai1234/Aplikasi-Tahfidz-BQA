@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useState, useRef, useEffect } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, MapPin, RefreshCw, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -41,6 +41,17 @@ export function PresensiCard() {
   const eligible = !!user && (user.role === "Ustadz" || user.role === "Ustadzah") && !!user.halqah?.trim() && !["-", "—"].includes(user.halqah.trim()) && user.status !== "Nonaktif";
   const [geo, setGeo] = useState<GeoState | null>(null);
   const [geoError, setGeoError] = useState<string | null>(null);
+  const latest = useRef(0);
+  const [fixedAt, setFixedAt] = useState(0);
+  useEffect(() => () => { latest.current++; }, []);
+  useEffect(() => {
+    if (!fixedAt) return;
+    const timer = setTimeout(() => {
+      setGeo(null);
+      setGeoError("Lokasi kedaluwarsa. Ambil ulang GPS sebelum presensi.");
+    }, Math.max(0, fixedAt + 60000 - Date.now()));
+    return () => clearTimeout(timer);
+  }, [fixedAt]);
   const [isLocating, setIsLocating] = useState(false);
 
   const { data: status, isLoading, isError, refetch } = useQuery({
@@ -61,6 +72,8 @@ export function PresensiCard() {
       return;
     }
 
+    const id = ++latest.current;
+    setFixedAt(0);
     setIsLocating(true);
     setGeo(null);
     setGeoError(null);
@@ -71,6 +84,7 @@ export function PresensiCard() {
         maxWaitMs: 5000,
         timeoutMs: 12000,
         onProgress: (posCoords, acc) => {
+          if (id !== latest.current) return;
           setGeo({
             latitude: posCoords.latitude,
             longitude: posCoords.longitude,
@@ -78,6 +92,8 @@ export function PresensiCard() {
           });
         },
       });
+      if (id !== latest.current) return;
+      setFixedAt(Date.now());
       setGeo({
         latitude: coords.latitude,
         longitude: coords.longitude,
@@ -85,6 +101,8 @@ export function PresensiCard() {
       });
       setIsLocating(false);
     } catch (err: unknown) {
+      if (id !== latest.current) return;
+      setGeo(null);
       setIsLocating(false);
       const msg = err instanceof Error ? err.message : "Gagal mengambil lokasi GPS";
       setGeoError(msg);
@@ -92,18 +110,17 @@ export function PresensiCard() {
   }, []);
 
   const presensiMutation = useMutation({
-    mutationFn: () =>
-      api.absensi.presensi(
-        geo!.latitude,
-        geo!.longitude,
-        undefined,
-        geo?.accuracy
-      ),
+    mutationFn: async () => {
+      if (!geo || !fixedAt || Date.now() - fixedAt >= 60000) {
+        throw new Error("Ambil ulang GPS sebelum presensi.");
+      }
+      return api.absensi.presensi(geo.latitude, geo.longitude, undefined, geo.accuracy);
+    },
     onSuccess: (res) => {
       toast.success(res.pesan);
       refresh();
     },
-    onError: (err) => toast.error(errorMessage(err)),
+    onError: (err) => { refresh(); toast.error(errorMessage(err)); },
   });
 
   const izinMutation = useMutation({
@@ -115,7 +132,7 @@ export function PresensiCard() {
     onError: (err) => toast.error(errorMessage(err)),
   });
 
-  if (isLoading || !status || isError) {
+  if (isLoading || !status?.geofence || !Number.isFinite(status.geofence.latitude) || !Number.isFinite(status.geofence.longitude) || !(status.geofence.radiusMeter > 0) || isError) {
     return (
       <Card>
         <CardHeader>
@@ -137,11 +154,7 @@ export function PresensiCard() {
     ? status.presensiHariIni.some((p) => p.sesi === sesi.sesi)
     : false;
 
-  const geofence = status.geofence ?? {
-    latitude: -6.1286195,
-    longitude: 106.9648116,
-    radiusMeter: 200,
-  };
+  const geofence = status.geofence;
 
   const rawDistance = geo
     ? calculateHaversineDistance(
@@ -262,7 +275,7 @@ export function PresensiCard() {
             variant="outline"
             size="sm"
             onClick={detectLocation}
-            disabled={isLocating || !sesi.open || sudahPresensiSesiIni}
+            disabled={isLocating || presensiMutation.isPending || !sesi.open || sudahPresensiSesiIni}
             className="shrink-0 text-xs cursor-pointer"
           >
             <RefreshCw className={`size-3.5 mr-1 ${isLocating ? "animate-spin" : ""}`} />
@@ -361,7 +374,7 @@ export function PresensiCard() {
               }}
               disabled={
                 !sesi.open ||
-                !geo ||
+                !geo || !fixedAt || izinMutation.isPending ||
                 isLocating ||
                 !isWithinRadius ||
                 presensiMutation.isPending
@@ -383,7 +396,7 @@ export function PresensiCard() {
             {sesi.open && (
               <Button
                 variant="outline"
-                disabled={izinMutation.isPending}
+                disabled={izinMutation.isPending || presensiMutation.isPending}
                 className="w-full rounded-2xl"
                 onClick={() => {
                   const keterangan = window.prompt(

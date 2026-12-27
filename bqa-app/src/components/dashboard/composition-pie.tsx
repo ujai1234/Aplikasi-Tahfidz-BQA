@@ -22,7 +22,7 @@ export function CompositionPie({ primary, remainder }: { primary: Part; remainde
       <circle cx="140" cy="85" r="64" fill={colors[share === 1 ? 0 : 1]} />
       {share > 0 && share < 1 && <path d={`M 140 85 L 140 21 A 64 64 0 ${share > 0.5 ? 1 : 0} 1 ${endX} ${endY} Z`}
         fill={colors[0]} stroke="var(--card)" strokeWidth="1.4" />}
-      <circle cx="140" cy="85" r="37" className="fill-card" />
+      <circle cx="140" cy="85" r="47" className="fill-card" />
       <text x="140" y="83" textAnchor="middle" className="fill-ink text-[22px] font-extrabold tabular-nums">{numberFormat.format(total)}</text>
       <text x="140" y="99" textAnchor="middle" className="fill-muted-foreground text-[11px]">Santri aktif</text>
       {share > 0 && share < 1 && values.map((value, index) => {

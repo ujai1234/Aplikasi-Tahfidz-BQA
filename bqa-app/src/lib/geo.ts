@@ -22,112 +22,64 @@ export function getAccurateCurrentPosition(
   const onProgress = options.onProgress;
 
   return new Promise((resolve, reject) => {
-    if (typeof window === "undefined" || !navigator || !navigator.geolocation) {
-      reject(new Error("Browser atau perangkat tidak mendukung Geolocation GPS."));
+    if (typeof window === 'undefined' || !navigator.geolocation || window.isSecureContext === false) {
+      reject(new Error('GPS memerlukan browser yang mendukung lokasi dan koneksi HTTPS.'));
       return;
     }
+    const gps = navigator.geolocation;
+    let best: GeolocationCoordinates | undefined;
+    let watch: number | undefined;
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    let fallback = false;
+    let done = false;
 
-    let bestCoords: GeolocationCoordinates | null = null;
-    let watchId: number | null = null;
-    let isSettled = false;
-    let settleTimer: ReturnType<typeof setTimeout> | null = null;
-    let hardTimeoutTimer: ReturnType<typeof setTimeout> | null = null;
+    function finish(coords?: GeolocationCoordinates, code = 3) {
+      if (done) return;
+      done = true;
+      clearTimeout(deadline);
+      clearTimeout(settle);
+      if (watch !== undefined) gps.clearWatch(watch);
+      if (coords) return resolve(coords);
+      const message = code === 1 ? 'Izin lokasi ditolak. Izinkan lokasi presisi di pengaturan browser.'
+        : code === 2 ? 'Lokasi tidak tersedia. Aktifkan GPS dan coba lagi di tempat terbuka.'
+        : 'Pencarian lokasi habis waktu. Periksa GPS dan coba lagi.';
+      reject(Object.assign(new Error(message), {
+        code, type: code === 1 ? 'PERMISSION_DENIED' : code === 2 ? 'POSITION_UNAVAILABLE' : 'TIMEOUT',
+      }));
+    }
 
-    const cleanup = () => {
-      if (watchId !== null) {
-        navigator.geolocation.clearWatch(watchId);
-        watchId = null;
+    function sample({ coords, timestamp }: GeolocationPosition) {
+      if (done) return;
+      const { latitude, longitude, accuracy } = coords;
+      if (![latitude, longitude, accuracy, timestamp].every(Number.isFinite) ||
+          Math.abs(latitude) > 90 || Math.abs(longitude) > 180 || accuracy <= 0 ||
+          Math.abs(Date.now() - timestamp) > 30000) return;
+      if (!best || accuracy < best.accuracy) {
+        best = coords;
+        onProgress?.(coords, accuracy);
       }
-      if (settleTimer) {
-        clearTimeout(settleTimer);
-        settleTimer = null;
+      if (accuracy <= targetAccuracy) return finish(coords);
+      settle ??= setTimeout(() => finish(best), maxWaitMs);
+    }
+
+    const settings = { enableHighAccuracy: true, maximumAge: 0, timeout: timeoutMs };
+    const deadline = setTimeout(() => finish(best), timeoutMs);
+    function retry(error?: GeolocationPositionError) {
+      if (done) return;
+      if (error?.code === 1) return finish(undefined, 1);
+      if (fallback || best) return;
+      fallback = true;
+      try {
+        gps.getCurrentPosition(sample, err => finish(err.code === 1 ? undefined : best, err.code), settings);
+      } catch {
+        finish(best, 2);
       }
-      if (hardTimeoutTimer) {
-        clearTimeout(hardTimeoutTimer);
-        hardTimeoutTimer = null;
-      }
-    };
-
-    const finishSuccess = (coords: GeolocationCoordinates) => {
-      if (isSettled) return;
-      isSettled = true;
-      cleanup();
-      resolve(coords);
-    };
-
-    const finishError = (error: unknown) => {
-      if (isSettled) return;
-      isSettled = true;
-      cleanup();
-      reject(error);
-    };
-
-    hardTimeoutTimer = setTimeout(() => {
-      if (bestCoords) {
-        finishSuccess(bestCoords);
-      } else {
-        finishError(new Error("Waktu permintaan lokasi habis. Pastikan GPS HP aktif & berada di area terbuka."));
-      }
-    }, timeoutMs);
-
+    }
     try {
-      watchId = navigator.geolocation.watchPosition(
-        (pos) => {
-          const coords = pos.coords;
-          const accuracy = coords.accuracy ?? 999;
-
-          if (onProgress) {
-            onProgress(coords, accuracy);
-          }
-
-          if (!bestCoords || accuracy < (bestCoords.accuracy ?? 999)) {
-            bestCoords = coords;
-          }
-
-          if (accuracy <= targetAccuracy) {
-            finishSuccess(coords);
-            return;
-          }
-
-          if (!settleTimer) {
-            settleTimer = setTimeout(() => {
-              if (bestCoords) {
-                finishSuccess(bestCoords);
-              }
-            }, maxWaitMs);
-          }
-        },
-        () => {
-          if (bestCoords) {
-            finishSuccess(bestCoords);
-          } else {
-            navigator.geolocation.getCurrentPosition(
-              (pos) => finishSuccess(pos.coords),
-              (fallbackErr) => {
-                let msg = "Gagal membaca lokasi GPS. Pastikan GPS aktif.";
-                if (fallbackErr.code === fallbackErr.PERMISSION_DENIED) {
-                  msg = "Izin lokasi ditolak. Silakan izinkan akses lokasi (pilih Akurat/Tepat) pada browser Anda.";
-                } else if (fallbackErr.code === fallbackErr.TIMEOUT) {
-                  msg = "Waktu permintaan lokasi habis. Silakan muat ulang sinyal GPS.";
-                }
-                finishError(new Error(msg));
-              },
-              { enableHighAccuracy: true, timeout: 5000, maximumAge: 0 }
-            );
-          }
-        },
-        {
-          enableHighAccuracy: true,
-          timeout: timeoutMs,
-          maximumAge: 0,
-        }
-      );
+      watch = gps.watchPosition(sample, retry, settings);
+      if (done) gps.clearWatch(watch);
     } catch {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => finishSuccess(pos.coords),
-        (err) => finishError(err),
-        { enableHighAccuracy: true, timeout: timeoutMs, maximumAge: 0 }
-      );
+      retry();
     }
   });
 }

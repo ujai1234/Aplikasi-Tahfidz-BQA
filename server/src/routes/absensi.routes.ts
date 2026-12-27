@@ -3,7 +3,7 @@ import { PILOT_FROM, hasHalqah, pilotDuty } from "../lib/presensi-pilot";
 import { Router } from "express";
 import { and, count, desc, eq, gte, lte, sql } from "drizzle-orm";
 import { z } from "zod";
-import { db } from "../db";
+import { db, sqlite } from "../db";
 import { absensiUstadz, users } from "../db/schema";
 import { writeAudit } from "../lib/audit";
 import { HttpError } from "../lib/errors";
@@ -37,9 +37,9 @@ const listQuerySchema = historyFilters.extend({
 }).refine(checkRange, rangeError);
 
 const presensiSchema = z.object({
-  latitude: z.coerce.number().min(-90).max(90),
-  longitude: z.coerce.number().min(-180).max(180),
-  accuracy: z.coerce.number().nullish(),
+  latitude: z.number().finite().min(-90).max(90),
+  longitude: z.number().finite().min(-180).max(180),
+  accuracy: z.number().finite().positive().nullish(),
   keterangan: z.string().nullish(),
 });
 
@@ -191,46 +191,49 @@ absensiRouter.post("/presensi", requireWrite, validateBody(presensiSchema), (req
     throw new HttpError(403, sesi.reason ?? "Sesi presensi sedang ditutup");
   }
 
-  const target = attendanceUser(now, req.user!);
-  cekDuplikasi(now.date, target.username, sesi.sesi);
+  const inserted = sqlite.transaction(() => {
+    const target = attendanceUser(now, req.user!);
+    cekDuplikasi(now.date, target.username, sesi.sesi);
 
-  const lokasi = jarakDariPesantren(latitude, longitude, accuracy);
-  if (!lokasi.dalamRadius) {
-    const accText = accuracy != null ? ` (akurasi sinyal ±${Math.round(accuracy)}m)` : "";
-    throw new HttpError(
-      403,
-      `Di luar radius pesantren: terhitung ${lokasi.effectiveJarakMeter} m dari pusat (batas maksimal radius adalah ${lokasi.radiusMeter} m)${accText}`
+    const lokasi = jarakDariPesantren(latitude, longitude, accuracy);
+    if (!lokasi.dalamRadius) {
+      const accText = accuracy != null ? ` (akurasi sinyal ±${Math.round(accuracy)}m)` : "";
+      throw new HttpError(
+        403,
+        `Di luar radius pesantren: terhitung ${lokasi.effectiveJarakMeter} m dari pusat (batas maksimal radius adalah ${lokasi.radiusMeter} m)${accText}`
+      );
+    }
+
+    const row = db
+      .insert(absensiUstadz)
+      .values({
+        tanggal: now.date,
+        jam: now.time,
+        username: target.username,
+        nama: target.nama,
+        sesi: sesi.sesi,
+        halqah: target.halqah,
+        status: "Hadir",
+        jarakMeter: lokasi.jarakMeter,
+        lokasiValidasi: true,
+        keterangan: keterangan ?? null,
+        isAdminOverride: false,
+        createdBy: req.user!.username,
+        createdAt: now.timestamp,
+      })
+      .returning()
+      .get();
+
+    writeAudit(
+      req.user!,
+      "absensi.presensi",
+      `Presensi ${sesi.sesi} — ${lokasi.jarakMeter} m dari pesantren`
     );
-  }
-
-  const inserted = db
-    .insert(absensiUstadz)
-    .values({
-      tanggal: now.date,
-      jam: now.time,
-      username: target.username,
-      nama: target.nama,
-      sesi: sesi.sesi,
-      halqah: target.halqah,
-      status: "Hadir",
-      jarakMeter: lokasi.jarakMeter,
-      lokasiValidasi: true,
-      keterangan: keterangan ?? null,
-      isAdminOverride: false,
-      createdBy: req.user!.username,
-      createdAt: now.timestamp,
-    })
-    .returning()
-    .get();
-
-  writeAudit(
-    req.user!,
-    "absensi.presensi",
-    `Presensi ${sesi.sesi} — ${lokasi.jarakMeter} m dari pesantren`
-  );
+    return row;
+  }).immediate();
   res.status(201).json({
     absensi: inserted,
-    pesan: `Presensi ${sesi.sesi} berhasil — ${lokasi.jarakMeter} m dari pesantren`,
+    pesan: `Presensi ${sesi.sesi} berhasil — ${inserted.jarakMeter} m dari pesantren`,
   });
 });
 
@@ -242,30 +245,33 @@ absensiRouter.post("/izin", requireWrite, validateBody(izinSchema), (req, res) =
   if (!sesi.open || !sesi.sesi) {
     throw new HttpError(403, sesi.reason ?? "Sesi presensi sedang ditutup");
   }
-  const target = attendanceUser(now, req.user!);
-  cekDuplikasi(now.date, target.username, sesi.sesi);
+  const inserted = sqlite.transaction(() => {
+    const target = attendanceUser(now, req.user!);
+    cekDuplikasi(now.date, target.username, sesi.sesi);
 
-  const inserted = db
-    .insert(absensiUstadz)
-    .values({
-      tanggal: now.date,
-      jam: now.time,
-      username: target.username,
-      nama: target.nama,
-      sesi: sesi.sesi,
-      halqah: target.halqah,
-      status,
-      jarakMeter: null,
-      lokasiValidasi: false,
-      keterangan,
-      isAdminOverride: false,
-      createdBy: req.user!.username,
-      createdAt: now.timestamp,
-    })
-    .returning()
-    .get();
+    const row = db
+      .insert(absensiUstadz)
+      .values({
+        tanggal: now.date,
+        jam: now.time,
+        username: target.username,
+        nama: target.nama,
+        sesi: sesi.sesi,
+        halqah: target.halqah,
+        status,
+        jarakMeter: null,
+        lokasiValidasi: false,
+        keterangan,
+        isAdminOverride: false,
+        createdBy: req.user!.username,
+        createdAt: now.timestamp,
+      })
+      .returning()
+      .get();
 
-  writeAudit(req.user!, "absensi.izin", `Mengajukan ${status} sesi ${sesi.sesi}`);
+    writeAudit(req.user!, "absensi.izin", `Mengajukan ${status} sesi ${sesi.sesi}`);
+    return row;
+  }).immediate();
   res.status(201).json({ absensi: inserted });
 });
 
@@ -280,41 +286,44 @@ absensiRouter.post(
     >;
     const now = wibParts();
 
-    const target = db.select().from(users).where(eq(users.username, username)).get();
-    if (!target) throw new HttpError(404, `User "${username}" tidak ditemukan`);
+    const inserted = sqlite.transaction(() => {
+      const target = db.select().from(users).where(eq(users.username, username)).get();
+      if (!target) throw new HttpError(404, `User "${username}" tidak ditemukan`);
 
-    if (now.date >= PILOT_FROM && !pilotDuty(now.day, sesi)) {
-      throw new HttpError(403, "Sesi ini tidak dijadwalkan untuk presensi pada hari ini.");
-    }
+      if (now.date >= PILOT_FROM && !pilotDuty(now.day, sesi)) {
+        throw new HttpError(403, "Sesi ini tidak dijadwalkan untuk presensi pada hari ini.");
+      }
 
-    policyTeacher(now.date, target);
-    cekDuplikasi(now.date, username, sesi);
+      policyTeacher(now.date, target);
+      cekDuplikasi(now.date, username, sesi);
 
-    const inserted = db
-      .insert(absensiUstadz)
-      .values({
-        tanggal: now.date,
-        jam: now.time,
-        username: target.username,
-        nama: target.nama,
-        sesi,
-        halqah: target.halqah,
-        status,
-        jarakMeter: null,
-        lokasiValidasi: false,
-        keterangan: keterangan ?? null,
-        isAdminOverride: true,
-        createdBy: req.user!.username,
-        createdAt: now.timestamp,
-      })
-      .returning()
-      .get();
+      const row = db
+        .insert(absensiUstadz)
+        .values({
+          tanggal: now.date,
+          jam: now.time,
+          username: target.username,
+          nama: target.nama,
+          sesi,
+          halqah: target.halqah,
+          status,
+          jarakMeter: null,
+          lokasiValidasi: false,
+          keterangan: keterangan ?? null,
+          isAdminOverride: true,
+          createdBy: req.user!.username,
+          createdAt: now.timestamp,
+        })
+        .returning()
+        .get();
 
-    writeAudit(
-      req.user!,
-      "absensi.override",
-      `Override presensi ${username} (${sesi}/${status})`
-    );
+      writeAudit(
+        req.user!,
+        "absensi.override",
+        `Override presensi ${username} (${sesi}/${status})`
+      );
+      return row;
+    }).immediate();
     res.status(201).json({ absensi: inserted });
   }
 );

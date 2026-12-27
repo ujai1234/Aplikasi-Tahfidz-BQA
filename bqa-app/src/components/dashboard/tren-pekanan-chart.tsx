@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { DashboardTrendWeek } from "@/lib/api";
 import { trendChartModel } from "@/lib/tahfidz-chart";
@@ -38,9 +38,26 @@ export function TrenPekananChart({ weeks = [] }: { weeks?: DashboardTrendWeek[] 
   const hasActivity = weeks.some(week => week.evaluated || week.tested);
   const partial = weeks.find(w => w.partial);
   const runs = completeRuns(weeks);
-  const x = (i: number) => weeks.length === 1 ? 222 : 56 + i * (328 / Math.max(1, weeks.length - 1));
-  const baseline = 143;
-  const y = (value: number) => baseline - (value / model.limit) * 120;
+  const plot = useRef<HTMLElement>(null);
+  const [width, setWidth] = useState(540);
+  useEffect(() => {
+    if (!plot.current) return;
+    const observer = new ResizeObserver(([entry]) => setWidth(Math.max(250, Math.round(entry.contentRect.width))));
+    observer.observe(plot.current);
+    return () => observer.disconnect();
+  }, [hasActivity]);
+  const left = Math.max(32, count.format(model.limit).length * 8 + 10);
+  const step = (width - left) / Math.max(1, weeks.length);
+  const x = (i: number) => left + step * (i + 0.5);
+  const baseline = 176;
+  const y = (value: number) => baseline - (value / model.limit) * 155;
+  // Horizontal handles stay inside each pair of measurements. Never interpolate missing weeks.
+  const curve = (run: number[], key: "evaluated" | "tested") => run.map((i, j) => {
+    const end = y(weeks[i][key]);
+    if (!j) return `M ${x(i)} ${end}`;
+    const prev = run[j - 1];
+    return `C ${x(prev) + step * .4} ${y(weeks[prev][key])} ${x(i) - step * .4} ${end} ${x(i)} ${end}`;
+  }).join(" ");
   return <Card aria-label="Tren Tahfidz 4 Pekan" className="h-full min-w-0 gap-4 rounded-2xl shadow-sm">
     <CardHeader className="pb-0">
       <CardTitle>Tren Tahfidz 4 Pekan</CardTitle>
@@ -49,63 +66,48 @@ export function TrenPekananChart({ weeks = [] }: { weeks?: DashboardTrendWeek[] 
       {!weeks.length ? <p className="text-sm text-muted-foreground">Data tren belum tersedia. Coba muat ulang dashboard.</p>
       : !hasActivity ? <p className="text-sm text-muted-foreground">Belum ada catatan Evaluasi atau Tasmi’ dalam empat pekan ini.</p>
       : <>
-        <figure className="space-y-1">
-          <figcaption className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-            <span className="text-xs font-semibold text-muted-foreground">Santri</span>
-            <div className="flex flex-wrap gap-x-3 gap-y-1 text-xs font-medium text-muted-foreground">
-              {series.map(s => <span key={s.key} className="inline-flex items-center gap-1.5">
-                <svg aria-hidden="true" width="23" height="12" viewBox="0 0 23 12" className={s.tone}>
-                  <line x1="0" y1="6" x2="23" y2="6" stroke="currentColor" strokeWidth="2" strokeDasharray={s.solid ? undefined : "4 3"} />
-                  {s.solid ? <circle cx="11.5" cy="6" r="2.6" fill="currentColor" /> : <rect x="9" y="3.5" width="5" height="5" fill="currentColor" />}
-                </svg>{s.label}
-              </span>)}
-            </div>
+        <figure ref={plot} className="weekly-plot">
+          <figcaption aria-live="polite">
+            <span className="week-range">{current && weekLabel(current)}{current?.partial && " · Berjalan"}</span>
+            {series.map(s => <span key={s.key} className={s.tone}>
+              <strong>{count.format(current?.[s.key] ?? 0)}</strong>{s.key === "evaluated" ? "Dievaluasi" : "Tasmi’"}
+            </span>)}
           </figcaption>
-          <svg aria-hidden="true" data-chart-style="weekly-area-line" viewBox="0 0 420 190" className="mx-auto block h-auto max-h-[246px] w-full">
+          <svg aria-hidden="true" data-chart-style="weekly-area-line" viewBox={`0 0 ${width} 192`} className="block w-full">
             <defs>
-              {series.map(s => <linearGradient key={s.key} id={`${gradient}-${s.key}`} x1="0%" y1="0%" x2="0%" y2="100%">
-                <stop offset="0%" stopColor={s.color} stopOpacity="0.23" />
-                <stop offset="100%" stopColor={s.color} stopOpacity="0.025" />
+              {series.map(s => <linearGradient key={s.key} id={`${gradient}-${s.key}`} x2="0%" y2="100%">
+                <stop stopColor={s.color} stopOpacity=".18" />
+                <stop offset="100%" stopColor={s.color} stopOpacity=".01" />
               </linearGradient>)}
             </defs>
-            {partial && <rect x={x(weeks.indexOf(partial)) - 21} y="17" width="42" height="126" rx="5" className="fill-slate-100/70 dark:fill-slate-800/40" />}
             {model.ticks.map(tick => <g key={tick}>
-              <line x1="43" x2="410" y1={y(tick)} y2={y(tick)} className={tick === 0 ? "stroke-slate-300 dark:stroke-slate-600" : "stroke-slate-200 dark:stroke-slate-700"} />
-              <text x="35" y={y(tick) + 4} textAnchor="end" className="fill-slate-600 text-[13px] dark:fill-slate-300">{count.format(tick)}</text>
+              <line x1={left} x2={width} y1={y(tick)} y2={y(tick)} stroke="var(--border)" strokeDasharray={tick ? "3 4" : undefined} />
+              <text x={left - 8} y={y(tick)+4} textAnchor="end" fill="var(--muted-foreground)" fontSize="12">{count.format(tick)}</text>
             </g>)}
-            {series.map(s => runs.map(run => {
-              const coords = run.map(i => `${x(i)} ${y(weeks[i][s.key])}`);
-              return <path key={`${s.key}-${run[0]}`} d={`M ${x(run[0])} ${baseline} L ${coords.join(" L ")} L ${x(run[run.length - 1])} ${baseline} Z`}
-                fill={`url(#${gradient}-${s.key})`} />;
-            }))}
+            {current && <line x1={x(weeks.indexOf(current))} x2={x(weeks.indexOf(current))} y1="10" y2={baseline} stroke="var(--muted-foreground)" opacity=".45" strokeDasharray="3 3" />}
             {series.map(s => <g key={s.key} className={s.tone}>
-              {runs.map(run => <polyline key={run[0]} points={run.map(i => `${x(i)},${y(weeks[i][s.key])}`).join(" ")}
-                fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"
-                strokeDasharray={s.solid ? undefined : "6 4"} vectorEffect="non-scaling-stroke" />)}
-              {weeks.map((week, i) => s.solid
-                ? <circle key={week.start} cx={x(i)} cy={y(week[s.key])} r="4" fill={week.partial ? "var(--card)" : "currentColor"} stroke="currentColor" strokeWidth="1.6" data-partial={week.partial || undefined} />
-                : <rect key={week.start} x={x(i) - 3} y={y(week[s.key]) - 3} width="6" height="6" rx="1" fill={week.partial ? "var(--card)" : "currentColor"} stroke="currentColor" strokeWidth="1.6" data-partial={week.partial || undefined} />)}
+              {runs.map(run => <g key={run[0]}>
+                <path d={`${curve(run,s.key)} V ${baseline} H ${x(run[0])} Z`} fill={`url(#${gradient}-${s.key})`} />
+                <path d={curve(run,s.key)} stroke="currentColor" fill="none" strokeWidth="3" strokeLinecap="round"
+                  vectorEffect="non-scaling-stroke" strokeDasharray={s.solid ? undefined : "6 4"} />
+              </g>)}
+              {weeks.map((week,i) => <g key={week.start} transform={`translate(${x(i)},${y(week[s.key])})`}
+                data-partial={week.partial || undefined}>
+                {week === current && <circle r="10" fill="currentColor" opacity=".13" />}
+                {s.solid ? <circle r="5" stroke="currentColor" fill="var(--card)" strokeWidth="3" /> :
+                  <rect x="-3.5" y="-3.5" width="7" height="7" transform="rotate(45)" fill="currentColor" />}
+              </g>)}
             </g>)}
-            {weeks.map((week, i) => <g key={week.start}>
-              <text x={x(i)} y="162" textAnchor="middle" className="fill-slate-600 text-[14px] dark:fill-slate-300">{dayLabel(week.start)}{week.partial ? "*" : ""}</text>
-              <rect onPointerEnter={() => select(week.start)} onClick={() => select(week.start)}
-                x={x(i) - 22} y="16" width="44" height="128" rx="5" className="cursor-pointer"
-                fill={current === week ? "currentColor" : "transparent"} fillOpacity=".06">
-                <title>{`${weekLabel(week)}${week.partial ? " (belum lengkap)" : ""} · Evaluasi: ${count.format(week.evaluated)} · Tasmi’: ${count.format(week.tested)} santri`}</title>
-              </rect>
-            </g>)}
-            <text x="225" y="182" textAnchor="middle" className="fill-slate-600 text-[12px] dark:fill-slate-300">Pekan mulai (WIB)</text>
+            {weeks.map((week,i) => <rect key={week.start} x={x(i)-step/2} width={step} height="192"
+              fill="transparent" onPointerEnter={() => select(week.start)} onClick={() => select(week.start)}>
+              <title>{`${weekLabel(week)} · Evaluasi: ${count.format(week.evaluated)} · Tasmi’: ${count.format(week.tested)} santri`}</title>
+            </rect>)}
           </svg>
-          {current && <div className="week-picker">
-            <div role="group" aria-label="Pilih pekan" className="flex flex-wrap gap-1">
-              {weeks.map(w => <button type="button" key={w.start} aria-pressed={current === w}
-                onClick={() => select(w.start)}>{dayLabel(w.start)}</button>)}
-            </div>
-            <p aria-live="polite" className="mt-2 text-xs tabular-nums">
-              {weekLabel(current)}{current.partial ? "*" : ""} · Evaluasi <strong>{count.format(current.evaluated)}</strong> · Tasmi’ <strong>{count.format(current.tested)}</strong> santri
-            </p>
-          </div>}
-          {partial && <p className="mt-1 text-xs text-muted-foreground">* Pekan berjalan s.d. {dayLabel(partial.cutoff)}.</p>}
+          <div className="week-picker" role="group" aria-label="Pekan mulai (WIB)" style={{paddingLeft:left}}>
+            {weeks.map(w => <button type="button" key={w.start} aria-pressed={current === w}
+              onClick={() => select(w.start)}>{dayLabel(w.start)}</button>)}
+          </div>
+          {partial && <p className="mt-2 text-xs text-muted-foreground">Pekan berjalan s.d. {dayLabel(partial.cutoff)} · belum lengkap</p>}
         </figure>
         <details className="text-xs">
           <summary className="cursor-pointer font-semibold text-sky-800 underline underline-offset-4 dark:text-sky-200">Lihat angka per pekan</summary>

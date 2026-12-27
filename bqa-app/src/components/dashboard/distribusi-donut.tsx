@@ -47,15 +47,16 @@ export function DistribusiDonut({
                 <p className="text-[11.5px] text-muted-foreground">Santri</p>
               </div>
             </div>
-            <ul className="min-w-44 flex-1 space-y-2 text-[13px]">
+            <ul className="min-w-44 flex-1 space-y-3 text-[13px]">
               {colored.map((item) => (
-                <li key={item.name} className="flex items-center gap-2.5">
+                <li key={item.name} className="relative flex items-center gap-2.5 pb-2">
                   <span
                     aria-hidden
                     className="size-2.5 shrink-0 rounded"
                     style={{ background: item.color }}
                   />
                   <span className="min-w-0 wrap-anywhere">{item.name}</span>
+                  <span aria-hidden className="absolute bottom-0 left-0 h-1 rounded-full" style={{background:item.color,width:`${100*item.total/totalSantri}%`}} />
                   <b className="ml-auto font-bold">{item.total}</b>
                   <small className="w-14 shrink-0 text-right text-muted-foreground">{percent.format(item.total / totalSantri)}</small>
                 </li>

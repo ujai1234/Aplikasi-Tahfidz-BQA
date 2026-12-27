@@ -104,8 +104,16 @@ test("rekap API HRIS tetap kompatibel dan mempertahankan honor sebelum pilot", a
   assert.equal((await post("override", token(102, "Admin"), {
     username: "ustadz-baru", sesi: "Maghrib", status: "Hadir",
   })).status, 403);
+  const teacher = token(101, "Ustadz");
+  assert.equal((await post("presensi", teacher, { ...location, latitude: null })).status, 400);
+  assert.equal((await post("presensi", teacher, { ...location, accuracy: -1 })).status, 400);
+  sqlite.exec("CREATE TEMP TRIGGER fail_audit BEFORE INSERT ON tahfidz_audit_logs BEGIN SELECT RAISE(ABORT, 'fixture'); END");
+  assert.equal((await post("presensi", teacher, location)).status, 500);
+  sqlite.exec("DROP TRIGGER fail_audit");
+  // Failed audit must roll back the attendance so the next attempt can succeed.
   const valid = await post("presensi", token(101, "Ustadz"), location);
   assert.equal(valid.status, 201);
+  assert.equal((await post("presensi", teacher, location)).status, 409);
   assert.equal((await valid.json() as any).absensi.halqah, "Halqah Fiktif");
 });
 

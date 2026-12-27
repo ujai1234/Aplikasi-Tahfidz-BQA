@@ -36,8 +36,8 @@ export function MetricBars({ items, total, mode = "count" }: { items: MetricBar[
           const color = tones[item.tone ?? "sky"];
           return <li key={item.name} className="grid grid-cols-[minmax(0,1fr)_minmax(2rem,1fr)_minmax(3rem,auto)] items-center gap-2 text-xs sm:gap-3">
             <span className="font-medium text-ink">{item.name}</span>
-            <div className="relative h-4">
-              <span aria-hidden="true" className={`block h-full rounded-r-md ${color}`} style={{ width: `${100 * item.count / total}%` }} />
+            <div className="relative h-5 overflow-hidden rounded-md bg-muted">
+              <span aria-hidden="true" className={`block h-full rounded-md ${color}`} style={{ width: `${100 * item.count / total}%` }} />
             </div>
             <strong className="text-right tabular-nums text-ink">{fmt.format(item.count)}</strong>
           </li>;
