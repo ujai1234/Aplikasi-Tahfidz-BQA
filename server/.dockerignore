@@ -6,3 +6,14 @@ data
 .env
 npm-debug.log
 .git
+
+.env*
+*.db*
+*.sqlite*
+*.key
+*.pem
+*.csv
+*.xlsx
+private-data/
+
+src/test/

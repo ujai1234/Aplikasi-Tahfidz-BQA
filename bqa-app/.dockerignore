@@ -3,3 +3,12 @@ node_modules
 .git
 .env*.local
 npm-debug.log
+
+.env*
+*.db*
+*.sqlite*
+*.key
+*.pem
+*.csv
+*.xlsx
+private-data/

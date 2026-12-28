@@ -11,7 +11,8 @@
     "db:push": "drizzle-kit push",
     "db:seed": "tsx src/db/seed.ts",
     "db:studio": "drizzle-kit studio",
-    "test": "tsx src/test/test-all-features.ts"
+    "test": "node --import tsx --test --test-force-exit src/test/*.test.ts",
+    "test:integration": "tsx src/test/test-all-features.ts"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",

@@ -27,3 +27,20 @@ server/data/
 .DS_Store
 Thumbs.db
 Desktop.ini
+# Private data, local credentials and generated artifacts
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.db*
+*.sqlite*
+*.bak
+*.sql.gz
+*.csv
+*.xlsx
+*.xls
+private-data/
+backups/
+coverage/

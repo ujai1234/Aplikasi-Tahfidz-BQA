@@ -3,6 +3,8 @@ import { db } from "../db";
 import { users, masterSantri, dataSantri, absensiUstadz, dataTasmi, settings, auditLogs } from "../db/schema";
 import http from "http";
 
+const adminUsername = process.env.TEST_ADMIN_USERNAME;
+const ustadzUsername = process.env.TEST_USTADZ_USERNAME;
 const adminPassword = process.env.TEST_ADMIN_PASSWORD;
 const ustadzPassword = process.env.TEST_USTADZ_PASSWORD;
 
@@ -41,8 +43,8 @@ async function runAllTests() {
   console.log("🚀 STARTING E2E INTEGRATION TEST SUITE — BQA TAHFIDZ API");
   console.log("==========================================================");
 
-  if (!adminPassword || !ustadzPassword) {
-    throw new Error("TEST_ADMIN_PASSWORD dan TEST_USTADZ_PASSWORD wajib diisi");
+  if (!adminUsername || !ustadzUsername || !adminPassword || !ustadzPassword || process.env.NODE_ENV === "production") {
+    throw new Error("Gunakan database uji nonproduksi dan isi TEST_ADMIN_USERNAME, TEST_USTADZ_USERNAME serta kedua sandi uji.");
   }
   const app = createApp();
   await new Promise<void>((resolve) => {
@@ -71,7 +73,7 @@ async function runAllTests() {
     // Admin Login
     const adminLogin = await request("/api/auth/login", {
       method: "POST",
-      body: JSON.stringify({ usernameOrEmail: "zeikun98@gmail.com", password: adminPassword }),
+      body: JSON.stringify({ usernameOrEmail: adminUsername, password: adminPassword }),
     });
     assert(adminLogin.status === 200 && !!adminLogin.data.token, "Admin login berhasil dengan JWT token");
     const adminToken = adminLogin.data.token;
@@ -80,7 +82,7 @@ async function runAllTests() {
     // Ustadz 1 Login
     const ustadzLogin = await request("/api/auth/login", {
       method: "POST",
-      body: JSON.stringify({ usernameOrEmail: "hudzaifahnasrullah98@gmail.com", password: ustadzPassword }),
+      body: JSON.stringify({ usernameOrEmail: ustadzUsername, password: ustadzPassword }),
     });
     assert(ustadzLogin.status === 200 && ustadzLogin.data.user.role === "Ustadz", "Ustadz login berhasil & role terverifikasi");
     const ustadzToken = ustadzLogin.data.token;
@@ -89,13 +91,13 @@ async function runAllTests() {
     // Invalid Password Rejection
     const invalidLogin = await request("/api/auth/login", {
       method: "POST",
-      body: JSON.stringify({ usernameOrEmail: "zeikun98@gmail.com", password: "wrongpassword" }),
+      body: JSON.stringify({ usernameOrEmail: adminUsername, password: "wrongpassword" }),
     });
     assert(invalidLogin.status === 401, "Password salah ditolak dengan HTTP 401");
 
     // /api/auth/me Endpoint
     const meRes = await request("/api/auth/me", { headers: adminAuthHeader });
-    assert(meRes.status === 200 && meRes.data.user.username === "zeikun98@gmail.com", "Endpoint /api/auth/me mengembalikan data profil pengguna");
+    assert(meRes.status === 200 && meRes.data.user.username === adminUsername, "Endpoint /api/auth/me mengembalikan data profil pengguna");
 
     // Unauthenticated rejection
     const unauthRes = await request("/api/auth/me");
@@ -191,7 +193,7 @@ async function runAllTests() {
       method: "POST",
       headers: adminAuthHeader,
       body: JSON.stringify({
-        username: "ahadiat@gmail.com",
+        username: ustadzUsername,
         sesi: "Subuh",
         status: "Hadir",
         keterangan: "Presensi manual Admin override untuk pengujian",

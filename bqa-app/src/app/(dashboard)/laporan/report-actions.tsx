@@ -5,7 +5,7 @@ import { Printer } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/components/providers/auth-provider";
-import { HALQAH_OPTIONS } from "@/lib/data";
+import { HALQAH_OPTIONS } from "@/lib/halqah-options";
 import {
   api,
   errorMessage,
