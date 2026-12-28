@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { attendanceHonor, hasHalqah, LEGACY_RATE, PILOT_FROM, PILOT_RATE } from "../lib/presensi-pilot";
 import { Router } from "express";
 import { db } from "../db";
@@ -13,12 +14,20 @@ export const payrollRouter = Router();
  * rekap kehadiran (honor) seluruh Ustadz/Ustadzah dalam satu bulan.
  *
  * Autentikasi: menggunakan header `x-api-key` dengan nilai yang
- * didaftarkan di env HRIS_API_KEY (opsional, dilewati jika tidak diset).
+ * didaftarkan di env TAHFIDZ_PAYROLL_KEY (wajib, minimal 32 karakter).
  *
  * Response shape: TahfidzPayrollSummary (sesuai types.ts HRIS)
  */
 payrollRouter.get("/", async (req, res) => {
   try {
+    const key = process.env.TAHFIDZ_PAYROLL_KEY?.trim();
+    if (!key || key.length < 32) return res.status(503).json({error:"Integrasi honor belum siap."});
+    const provided = Buffer.from(req.get("x-api-key") ?? "");
+    const expected = Buffer.from(key);
+    if (provided.length !== expected.length || !timingSafeEqual(expected,provided)) {
+      return res.status(401).json({error:"Autentikasi integrasi diperlukan."});
+    }
+    res.set("Cache-Control","private, no-store");
     const bulanRaw = Number(req.query.bulan);
     const tahunRaw = Number(req.query.tahun);
 

@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { attendanceHonor, pilotSession } from "../lib/presensi-pilot";
@@ -63,7 +64,11 @@ test("rekap API HRIS tetap kompatibel dan mempertahankan honor sebelum pilot", a
   await new Promise<void>((resolve, reject) => server.once("listening", resolve).once("error", reject));
   t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
   const address = server.address() as import("node:net").AddressInfo;
-  const res = await fetch(`http://127.0.0.1:${address.port}/api/payroll?bulan=12&tahun=2026`);
+  const endpoint = `http://127.0.0.1:${address.port}/api/payroll?bulan=12&tahun=2026`;
+  const key = randomBytes(32).toString("hex");
+  process.env.TAHFIDZ_PAYROLL_KEY = key;
+  assert.equal((await fetch(endpoint)).status,401);
+  const res = await fetch(endpoint,{headers:{"x-api-key":key}});
   assert.equal(res.status, 200);
   const result = await res.json() as any;
   assert.equal(result.apiStatus, "connected");
