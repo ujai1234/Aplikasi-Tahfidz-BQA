@@ -1,3 +1,6 @@
+"use client";
+
+import { revealChart } from "@/components/dashboard/chart-motion";
 import { LinkMore } from "@/components/ui/link-more";
 import {
   Card,
@@ -43,10 +46,10 @@ export function CapaianChart({
                     {halqah.value}%
                   </span>
                   <div
-                    className="w-full max-w-10 origin-bottom animate-grow-bar rounded-b-sm rounded-t-lg bg-teal-700 dark:bg-teal-400 shadow-[inset_0_-3px_0_rgba(0,0,0,0.08)]"
+                    ref={revealChart} data-motion="column" data-delay={Math.min(index, 5) * 50} key={halqah.value}
+                    className="w-full max-w-10 origin-bottom rounded-b-sm rounded-t-lg bg-teal-700 dark:bg-teal-400 shadow-[inset_0_-3px_0_rgba(0,0,0,0.08)]"
                     style={{
                       height: `${Math.min(100, Math.max(halqah.value, 0))}%`,
-                      animationDelay: `${index * 70}ms`,
                     }}
                   />
                 </div>

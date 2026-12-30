@@ -1,5 +1,6 @@
+"use client";
 
-
+import { revealChart } from "@/components/dashboard/chart-motion";
 type Part = { label: string; count: number };
 const numberFormat = new Intl.NumberFormat("id-ID");
 const percentFormat = new Intl.NumberFormat("id-ID", { style: "percent", maximumFractionDigits: 1 });
@@ -18,7 +19,7 @@ export function CompositionPie({ primary, remainder }: { primary: Part; remainde
   const colors = ["#087a70", "#d89932"];
 
   return <figure className="space-y-1" data-chart-style="labeled-composition-donut">
-    <svg viewBox="0 0 280 176" aria-hidden="true" className="mx-auto block w-full max-w-[18rem]">
+    <svg ref={revealChart} data-motion="ring" key={share} viewBox="0 0 280 176" aria-hidden="true" className="mx-auto block w-full max-w-[18rem]">
       <circle cx="140" cy="85" r="64" fill={colors[share === 1 ? 0 : 1]} />
       {share > 0 && share < 1 && <path d={`M 140 85 L 140 21 A 64 64 0 ${share > 0.5 ? 1 : 0} 1 ${endX} ${endY} Z`}
         fill={colors[0]} stroke="var(--card)" strokeWidth="1.4" />}

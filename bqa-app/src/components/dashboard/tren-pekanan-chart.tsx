@@ -1,5 +1,6 @@
 "use client";
 
+import { revealChart } from "@/components/dashboard/chart-motion";
 import { useEffect, useId, useRef, useState } from "react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { DashboardTrendWeek } from "@/lib/api";
@@ -85,19 +86,21 @@ export function TrenPekananChart({ weeks = [] }: { weeks?: DashboardTrendWeek[] 
               <text x={left - 8} y={y(tick)+4} textAnchor="end" fill="var(--muted-foreground)" fontSize="12">{count.format(tick)}</text>
             </g>)}
             {current && <line x1={x(weeks.indexOf(current))} x2={x(weeks.indexOf(current))} y1="10" y2={baseline} stroke="var(--muted-foreground)" opacity=".45" strokeDasharray="3 3" />}
-            {series.map(s => <g key={s.key} className={s.tone}>
-              {runs.map(run => <g key={run[0]}>
-                <path d={`${curve(run,s.key)} V ${baseline} H ${x(run[0])} Z`} fill={`url(#${gradient}-${s.key})`} />
-                <path d={curve(run,s.key)} stroke="currentColor" fill="none" strokeWidth="3" strokeLinecap="round"
-                  vectorEffect="non-scaling-stroke" strokeDasharray={s.solid ? undefined : "6 4"} />
+            <g ref={revealChart} data-motion="line" key={JSON.stringify(weeks)}>
+              {series.map(s => <g key={s.key} className={s.tone}>
+                {runs.map(run => <g key={run[0]}>
+                  <path d={`${curve(run,s.key)} V ${baseline} H ${x(run[0])} Z`} fill={`url(#${gradient}-${s.key})`} />
+                  <path d={curve(run,s.key)} stroke="currentColor" fill="none" strokeWidth="3" strokeLinecap="round"
+                    vectorEffect="non-scaling-stroke" strokeDasharray={s.solid ? undefined : "6 4"} />
+                </g>)}
+                {weeks.map((week,i) => <g key={week.start} transform={`translate(${x(i)},${y(week[s.key])})`}
+                  data-partial={week.partial || undefined}>
+                  {week === current && <circle r="10" fill="currentColor" opacity=".13" />}
+                  {s.solid ? <circle r="5" stroke="currentColor" fill="var(--card)" strokeWidth="3" /> :
+                    <rect x="-3.5" y="-3.5" width="7" height="7" transform="rotate(45)" fill="currentColor" />}
+                </g>)}
               </g>)}
-              {weeks.map((week,i) => <g key={week.start} transform={`translate(${x(i)},${y(week[s.key])})`}
-                data-partial={week.partial || undefined}>
-                {week === current && <circle r="10" fill="currentColor" opacity=".13" />}
-                {s.solid ? <circle r="5" stroke="currentColor" fill="var(--card)" strokeWidth="3" /> :
-                  <rect x="-3.5" y="-3.5" width="7" height="7" transform="rotate(45)" fill="currentColor" />}
-              </g>)}
-            </g>)}
+            </g>
             {weeks.map((week,i) => <rect key={week.start} x={x(i)-step/2} width={step} height="192"
               fill="transparent" onPointerEnter={() => select(week.start)} onClick={() => select(week.start)}>
               <title>{`${weekLabel(week)} · Evaluasi: ${count.format(week.evaluated)} · Tasmi’: ${count.format(week.tested)} santri`}</title>

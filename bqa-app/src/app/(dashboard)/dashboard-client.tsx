@@ -1,5 +1,6 @@
 "use client";
 
+import { revealChart } from "@/components/dashboard/chart-motion";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
@@ -761,7 +762,8 @@ return (
                     </div>
                     <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
                       <div
-                        className="h-full rounded-full bg-emerald-600 transition-all"
+                        ref={revealChart} data-motion="bar"
+                        className="h-full rounded-full bg-emerald-600 transition-[width]"
                         style={{ width: `${Math.min(100, Math.max(0, item.value ?? 0))}%` }}
                       />
                     </div>

@@ -1,3 +1,6 @@
+"use client";
+
+import { revealChart } from "@/components/dashboard/chart-motion";
 export type BarTone = "teal" | "indigo" | "amber" | "slate" | "rose" | "sky";
 export type MetricBar = { name: string; count: number; tone?: BarTone };
 const tones: Record<BarTone, string> = {
@@ -22,7 +25,7 @@ export function MetricBars({ items, total, mode = "count" }: { items: MetricBar[
                 <strong className="text-ink">{percent.format(item.count / total)}</strong></span>
             </div>
             <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-              <span className={`block h-full rounded-full ${color}`} style={{ width: `${100 * item.count / total}%` }} />
+              <span ref={revealChart} data-motion="bar" key={item.count} className={`block h-full rounded-full ${color}`} style={{ width: `${100 * item.count / total}%` }} />
             </div>
           </li>;
         })}
@@ -37,7 +40,7 @@ export function MetricBars({ items, total, mode = "count" }: { items: MetricBar[
           return <li key={item.name} className="grid grid-cols-[minmax(0,1fr)_minmax(2rem,1fr)_minmax(3rem,auto)] items-center gap-2 text-xs sm:gap-3">
             <span className="font-medium text-ink">{item.name}</span>
             <div className="relative h-5 overflow-hidden rounded-md bg-muted">
-              <span aria-hidden="true" className={`block h-full rounded-md ${color}`} style={{ width: `${100 * item.count / total}%` }} />
+              <span aria-hidden="true" ref={revealChart} data-motion="bar" key={item.count} className={`block h-full rounded-md ${color}`} style={{ width: `${100 * item.count / total}%` }} />
             </div>
             <strong className="text-right tabular-nums text-ink">{fmt.format(item.count)}</strong>
           </li>;

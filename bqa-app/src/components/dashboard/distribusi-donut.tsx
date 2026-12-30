@@ -1,3 +1,6 @@
+"use client";
+
+import { revealChart } from "@/components/dashboard/chart-motion";
 import { distributionStops } from "@/lib/tahfidz-chart";
 import {
   Card,
@@ -36,6 +39,7 @@ export function DistribusiDonut({
         ) : (
           <div className="flex flex-wrap items-center justify-center gap-6">
             <div
+              ref={revealChart} data-motion="ring" key={stops.join()}
               role="img"
               aria-label="Diagram lingkaran distribusi santri per halqah"
               className="relative size-44 rounded-full shadow-soft sm:size-[185px]"
@@ -56,7 +60,7 @@ export function DistribusiDonut({
                     style={{ background: item.color }}
                   />
                   <span className="min-w-0 wrap-anywhere">{item.name}</span>
-                  <span aria-hidden className="absolute bottom-0 left-0 h-1 rounded-full" style={{background:item.color,width:`${100*item.total/totalSantri}%`}} />
+                  <span ref={revealChart} data-motion="bar" aria-hidden className="absolute bottom-0 left-0 h-1 rounded-full" style={{background:item.color,width:`${100*item.total/totalSantri}%`}} />
                   <b className="ml-auto font-bold">{item.total}</b>
                   <small className="w-14 shrink-0 text-right text-muted-foreground">{percent.format(item.total / totalSantri)}</small>
                 </li>
