@@ -1,3 +1,4 @@
+import Script from "next/script";
 import type { Metadata } from "next";
 // These match the original Google fonts without a build-time CDN download.
 import "@fontsource-variable/nunito-sans";
@@ -12,6 +13,8 @@ import { ThemeProvider } from "@/components/providers/theme-provider";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  manifest: "/manifest.webmanifest",
+  icons: { apple: "/app-180.png" },
   title: {
     default: "Aplikasi Tahfidz · Pondok Pesantren Baitul Qur'an Al-Ikhwan",
     template: "%s · BQA Al-Ikhwan",
@@ -20,6 +23,8 @@ export const metadata: Metadata = {
     "Aplikasi Tahfidz Pondok Pesantren Baitul Qur'an Al-Ikhwan: manajemen hafalan santri dan absensi ustadz berbasis GPS.",
 };
 
+export const viewport = { themeColor: "#075869" };
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html
@@ -27,7 +32,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       suppressHydrationWarning
       className="antialiased"
     >
+      <head><link rel="stylesheet" href="/pwa.css" /></head>
       <body className="min-h-screen" suppressHydrationWarning>
+        <Script src="/pwa.js" strategy="beforeInteractive" />
         <ThemeProvider
           attribute="class"
           defaultTheme="system"
