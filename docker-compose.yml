@@ -10,6 +10,7 @@ services:
     environment:
       - TAHFIDZ_PAYROLL_KEY=${TAHFIDZ_PAYROLL_KEY:-}
       - PORT=4000
+      - API_DOCS_ENABLED=${API_DOCS_ENABLED:-false}
       - NODE_ENV=production
       - DB_PATH=/app/data/bqa.db
       - JWT_SECRET=${TAHFIDZ_JWT_SECRET:-}

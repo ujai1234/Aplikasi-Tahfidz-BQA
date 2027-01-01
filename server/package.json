@@ -23,6 +23,7 @@
     "drizzle-orm": "^0.45.2",
     "express": "^4.21.2",
     "jsonwebtoken": "^9.0.2",
+    "swagger-ui-dist": "^5.36.0",
     "zod": "^3.25.67"
   },
   "devDependencies": {

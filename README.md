@@ -205,6 +205,22 @@ Model konseptual mengikuti [skema Tahfidz](server/src/db/schema.ts). Evaluasi da
 
 Pada [router honor](server/src/routes/payroll.routes.ts), 503 menandakan konfigurasi kunci belum siap bila kunci kurang dari 32 karakter. Pada 401 periksa kesamaan kunci antarlayanan. Jangan mencetak header autentikasi. Periksa juga [validasi evaluasi](server/src/routes/evaluasi.routes.ts).
 
+## Dokumentasi API untuk pengembang
+
+| Layanan | Swagger UI | Ekspor OpenAPI 3.1 |
+|---|---|---|
+| Tahfidz | `/api/docs/tahfidz` | `/api/docs/tahfidz/openapi.json` |
+
+Masuk sebagai **Admin aktif Tahfidz**, lalu buka halaman pada domain Tahfidz di **tab yang sama** sebelum sesi berakhir. Pada login JWT, navigasi awal dapat menjawab 401 dengan halaman pemeriksaan sesi. Halaman itu meminta spesifikasi dan aset menggunakan sesi tab. Jika diminta masuk lagi, ulangi login. Untuk klien HTTP gunakan Bearer pengguna admin yang masih berlaku.
+
+**Aktivasi Coolify.** Setelah kode terpasang, tambahkan `API_DOCS_ENABLED=true` sebagai variabel runtime layanan API Tahfidz (service api pada Compose). Terapkan perubahan kontainer. Nilai selain `true` menutup seluruh jalur dokumentasi dengan 404. Pertahankan `NODE_ENV=production` pada server.
+
+**Ekspor.** Gunakan tombol **Unduh OpenAPI JSON** untuk mengimpor spesifikasi ke Postman. Alamat server relatif terhadap origin backend. Saat menggunakan berkas lokal, pilih origin HTTPS backend yang sesuai. Simpan berkas untuk penggunaan internal. Jangan menempelkan rahasia integrasi, data keluarga atau dokumen asli ke Swagger.
+
+**Mode pengembangan.** Hanya `NODE_ENV=development` yang menyediakan **Try it out**. Gunakan database uji. Pembatasan peran dan origin tetap berlaku. Aset Swagger dilayani secara lokal tanpa validator daring. Menonaktifkan dokumentasi tidak mematikan API bisnis.
+
+**Cakupan.** [Katalog rute](server/src/lib/api-routes.ts) memetakan metode, jalur, kategori dan cakupan akses. [Skema](server/src/lib/openapi.ts) merinci kontrak utama. Entri bertanda *Inventaris rute* belum memiliki kontrak lengkap untuk pembuatan klien otomatis. Saat mengubah API, perbarui keduanya. Spesifikasi dibuat saat permintaan pertama dan disimpan di memori proses.
+
 ## Panduan teknis
 
 <details>

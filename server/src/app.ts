@@ -1,3 +1,8 @@
+import { docsRouter } from "./lib/docs-router";
+import { requireAdmin } from "./middleware/auth";
+import { db } from "./db";
+import { users } from "./db/schema";
+import { eq } from "drizzle-orm";
 import express from "express";
 import cors from "cors";
 import { ZodError } from "zod";
@@ -37,6 +42,17 @@ export function createApp() {
   app.get("/api/health", (_req, res) => {
     res.json({ status: "ok", app: "BQA Tahfidz API", time: new Date().toISOString() });
   });
+
+  app.use("/api/docs", docsRouter(...requireAdmin, (req, res, next) => {
+    // Recheck revocation even if the JWT was issued before the role changed.
+    const current = db.select({ role: users.role, status: users.status })
+      .from(users).where(eq(users.id, req.user!.id)).get();
+    if (current?.role !== "Admin" || current.status !== "Aktif") {
+      res.status(403).json({ error: "Khusus administrator aktif." });
+      return;
+    }
+    next();
+  }));
 
   app.use("/api/auth", authRouter);
   
