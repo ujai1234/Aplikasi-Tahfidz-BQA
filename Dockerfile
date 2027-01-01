@@ -8,7 +8,7 @@ WORKDIR /app/server
 RUN apt-get update && apt-get install -y python3 make g++ && rm -rf /var/lib/apt/lists/*
 
 COPY server/package*.json server/tsconfig.json server/drizzle.config.ts ./
-RUN npm ci --legacy-peer-deps
+RUN npm ci --legacy-peer-deps --include=dev
 
 COPY server/src ./src
 RUN npm run build
@@ -20,7 +20,7 @@ FROM node:22-bookworm-slim AS web-builder
 
 WORKDIR /app/bqa-app
 COPY bqa-app/package*.json ./
-RUN npm ci --legacy-peer-deps
+RUN npm ci --legacy-peer-deps --include=dev
 
 COPY bqa-app/ ./
 # We don't need NEXT_PUBLIC_API_URL here because we proxy /api to localhost:4000
