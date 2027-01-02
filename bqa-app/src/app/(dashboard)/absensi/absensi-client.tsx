@@ -91,7 +91,7 @@ export function AbsensiClient() {
     <>
       <PageHeader
         title="Absensi Ustadz"
-        subtitle={`Assalamu'alaikum, ${user?.nama ?? ""} · Presensi kehadiran berbasis GPS & jadwal sesi`}
+        subtitle="Presensi sesuai lokasi GPS dan jadwal sesi"
       />
 
       <div className="grid items-stretch gap-5 lg:grid-cols-[1.5fr_1fr]">

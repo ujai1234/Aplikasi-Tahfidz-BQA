@@ -39,7 +39,7 @@ export function BackupClient() {
     <>
       <PageHeader
         title="Backup & Reset"
-        subtitle="Backup data sistem & reset data (admin only)"
+        subtitle="Cadangkan atau setel ulang data sistem. Khusus admin."
       />
 
       <div className="grid items-stretch gap-5 lg:grid-cols-2">

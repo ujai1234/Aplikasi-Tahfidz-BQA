@@ -14,7 +14,7 @@ import {
   Lock,
   Moon,
   RotateCcw,
-  Sparkles,
+  ClipboardCheck,
   Sun,
   Unlock,
 } from "lucide-react";
@@ -349,13 +349,16 @@ return (
   <div className="space-y-5">
     <header className="tahfidz-banner">
       <div>
-        <h1 className="font-display text-2xl font-semibold sm:text-3xl">Monitoring Tahfidz</h1>
-        <p className="mt-2 text-sm text-muted-foreground">{isSupervisor ? "Ringkasan pengawas" : "Ringkasan halqah Anda"} · {scope}</p>
+        <p className="workspace-label">{isAdmin ? "Administrasi" : isKepsek ? "Kepala sekolah" : "Pembimbing halqah"}</p>
+        <h1 className="font-display text-2xl font-semibold sm:text-3xl">Perkembangan hafalan</h1>
+        <p className="mt-2 text-sm text-muted-foreground">{scope}</p>
+        <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground">
+          <Calendar aria-hidden="true" className="size-4" />{todayFormatted} · WIB
+        </p>
       </div>
     </header>
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="rounded-full bg-teal-50 px-3 py-1.5 font-semibold text-teal-900 dark:bg-teal-950 dark:text-teal-200">{data.filterInfo?.label ?? "Periode aktif"}</span>
-        <span className="flex items-center gap-1.5 rounded-full border border-line px-3 py-1.5 text-muted-foreground"><Calendar aria-hidden="true" className="size-3.5" />{todayFormatted} · WIB</span>
+      <div className="period-controls flex flex-wrap items-center gap-2 text-sm">
+        <span className="min-w-0 flex-1 font-semibold">{data.filterInfo?.label ?? "Periode aktif"}</span>
         <Button type="button" variant="outline" size="sm" aria-expanded={filtersOpen} aria-controls="tahfidz-dashboard-filters" onClick={() => setFiltersOpen(value => !value)}>
           <Filter aria-hidden="true" className="size-4" />{filtersOpen ? "Tutup filter" : "Ubah filter"}
         </Button>
@@ -647,6 +650,15 @@ return (
           Perlu cek data: {data.filterInfo?.evaluasiTanpaSantri ?? 0} evaluasi dan {data.filterInfo?.tasmiTanpaSantri ?? 0} Tasmi’ belum terhubung ke data santri, sehingga tidak masuk grafik.
         </p>
       )}
+      <label className="home-selector">
+        Tampilan
+        <select value={view} onChange={event => {
+          const next = views.find(name => name === event.target.value);
+          if (next) setView(next);
+        }}>
+          {views.map(name => <option key={name}>{name}</option>)}
+        </select>
+      </label>
       <nav aria-label="Bagian beranda" className="home-switch">
         {views.map(name => <button type="button" key={name} aria-pressed={view === name}
           onClick={() => setView(name)}>{name}</button>)}
@@ -655,28 +667,28 @@ return (
       <div
         className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border px-4 py-3 shadow-2xs transition-all ${isPresensiOpen
             ? "border-emerald-200 bg-emerald-50/70 text-emerald-900"
-            : "border-rose-200 bg-rose-50/80 text-rose-900"
+            : "border-line bg-card text-muted-foreground"
           }`}
       >
         <div className="flex items-center gap-2.5">
           {isPresensiOpen ? (
             <Unlock className="size-4.5 text-emerald-600 shrink-0" />
           ) : (
-            <Lock className="size-4.5 text-rose-600 shrink-0" />
+            <Lock className="size-4.5 text-muted-foreground shrink-0" />
           )}
           <p className="text-[13px] font-semibold">
-            {livePresensi?.pesanJadwal ?? presensiBanner?.message ?? "Presensi kehadiran sesi ustadz."}
+            {livePresensi?.pesanJadwal ?? presensiBanner?.message ?? "Presensi pengajar"}
           </p>
         </div>
 
         {isPresensiOpen ? (
-          <Link href="/absensi" className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700">
+          <Link href="/absensi" className="flex items-center gap-1.5 rounded-xl bg-emerald-800 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700">
             <Unlock className="size-3.5" />
             {canCheckIn ? "Presensi Sekarang" : "Lihat Presensi"}
           </Link>
         ) : (
-          <span className="flex items-center gap-1.5 rounded-xl bg-rose-200/90 px-3.5 py-1.5 text-xs font-bold text-rose-800">
-            <Lock className="size-3.5" /> Presensi Ditutup
+          <span className="text-sm font-semibold text-foreground">
+            Presensi ditutup
           </span>
         )}
       </div>
@@ -1216,7 +1228,7 @@ return (
       <Card tabIndex={-1} id="santri-perlu-perhatian" className="overflow-hidden border-line bg-card shadow-2xs">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line bg-slate-50/50 p-4.5">
           <div className="flex items-center gap-2">
-            <AlertTriangle className="size-4.5 text-rose-600 shrink-0" />
+            <AlertTriangle className="size-4.5 text-muted-foreground shrink-0" />
             <div>
               <h2 className="text-[14.5px] font-bold text-ink">
                 Santri Perlu Perhatian Khusus (Sedang / Recovery)
@@ -1244,7 +1256,7 @@ return (
               <TableRow>
                 <TableCell colSpan={5} className="py-12 text-center text-sm font-semibold text-slate-500">
                   <span className="flex items-center justify-center gap-2">
-                    <Sparkles className="size-4 text-emerald-500" />
+                    <ClipboardCheck className="size-4 text-emerald-500" />
                     Tidak ada catatan Sedang atau Recovery pada periode ini.
                   </span>
                 </TableCell>

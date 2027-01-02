@@ -4,8 +4,8 @@
   margin: .65rem auto 0;
   text-align: center;
   font: 600 .875rem/1.5 system-ui, sans-serif;
-  color: #115e53;
-  background: #e8f6f1;
+  color: var(--muted-foreground);
+  background: transparent;
   border-radius: .85rem;
 }
 .bqa-install > button, .bqa-install > details { display: none; }

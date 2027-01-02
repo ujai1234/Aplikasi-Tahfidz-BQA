@@ -5,7 +5,7 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme {
-  --color-canvas: #f6f7f3;
+  --color-canvas: #f8f8f3;
   --color-surface: #ffffff;
   --color-line: #dce7e2;
   --color-ink: #102f2c;
@@ -84,7 +84,7 @@
 
 :root {
   --radius: 0.75rem;
-  --background: #f6f7f3;
+  --background: #f8f8f3;
   --foreground: #102f2c;
   --card: #ffffff;
   --card-foreground: #102f2c;
@@ -94,7 +94,7 @@
   --primary-foreground: #ffffff;
   --secondary: #e3f3ec;
   --secondary-foreground: #044e3a;
-  --muted: #f1f5f9;
+  --muted: #edf2ef;
   --muted-foreground: #526862;
   --accent: #fef3c7;
   --accent-foreground: #d97706;
@@ -213,11 +213,11 @@ html[data-tahfidz-history-hidden] body {
 }
 
 @media screen {
-  :root { --wash: #edf5f0; --hover: #e4f3ec; --focus: #08715f; }
+  :root { --wash: #eaf4ee; --hover: #e4f3ec; --focus: #08715f; }
   .dark { --wash: #123c34; --hover: #194a40; --focus: #74debd; --color-primary-dark: #b7e8d6; }
   html { scroll-padding-block: 5rem; }
   :where(h1,h2,h3,[data-slot=card-title]) { text-wrap: balance; overflow-wrap: anywhere; }
-  .font-extrabold, .font-black { font-weight: 650; }
+  .font-extrabold, .font-black { font-weight: 600; }
   .uppercase:not(input) { text-transform: none; letter-spacing: normal; }
   :is(.text-\[10px\],.text-\[10\.5px\],.text-\[11px\],.text-\[11\.5px\]):not(svg *) { font-size: .75rem; line-height: 1.45; }
   :is(input,textarea,select) { caret-color: var(--focus); }
@@ -225,35 +225,89 @@ html[data-tahfidz-history-hidden] body {
   button:enabled,summary { cursor: pointer; }
   [data-slot=button], [data-slot=input], [data-slot=select-trigger] { border-radius: 10px; }
   [data-slot=input], [data-slot=select-trigger] { min-height: 40px; border-color: color-mix(in srgb,var(--muted-foreground) 55%, var(--card)); }
-  [data-slot=card] { min-width: 0; border-radius: 16px; box-shadow: 0 1px 3px #00000008; }
-  [data-slot=card-title] { font-family: var(--font-display); font-size: 1rem; font-weight: 650; line-height: 1.4; }
+  [data-slot=card] { min-width: 0; border-radius: 16px; border-color: var(--border); box-shadow: 0 1px 2px #00000009; }
+  [data-slot=card-title] { font-family: var(--font-display); font-size: 1rem; font-weight: 600; line-height: 1.4; }
   [data-slot=dialog-content] { max-height: 90dvh; overflow-y: auto; }
   .tahfidz-shell > div > header { background: var(--card); }
   .bqa-index { scrollbar-width: thin; scrollbar-color: #ffffff40 transparent; }
   .bqa-index nav p { color: #b2d4ca; font-weight: 600; }
   .bqa-index a { font-size: .875rem; min-height: 44px; }
-  .bqa-index a[aria-current] { background: #165d50; box-shadow: inset 3px 0 #f1c878; }
-  .bqa-index a[aria-current] svg { color: #f6d392; }
+  .bqa-index a[aria-current] { background: #e1f2e9; color: #113f36; box-shadow: inset 3px 0 #f1c878; }
+  .bqa-index a[aria-current] svg { color: #12624e; }
   .bqa-index :focus-visible { outline-color: #ffda92; outline-offset: -2px; }
-  .tahfidz-banner,.bqa-heading {
-    border: 1px solid var(--border); border-radius: 16px; background: var(--wash);
-    padding: 20px 24px; overflow-wrap: anywhere;
+  .tahfidz-banner, .bqa-heading {
+    position: relative;
+    border-radius: 20px;
+    background: var(--wash);
+    border: 1px solid var(--border);
+    padding: 20px 24px;
+    overflow-wrap: anywhere;
   }
-  .bqa-heading .font-arabic, .tahfidz-shell footer .font-arabic { color: var(--focus); }
+  .bqa-heading .font-arabic, .tahfidz-shell footer .font-arabic {
+    color: var(--focus);
+    letter-spacing: 0;
+    font-size: 1.125rem;
+  }
   .bqa-heading > div { max-width: 100%; }
-  .tahfidz-banner { display: flex; align-items: center; justify-content: space-between; gap: 16px; overflow: hidden; padding: 0; }
-  .tahfidz-banner > div { padding: 24px 0 24px 28px; min-width: 0; }
-  .tahfidz-banner::after {
-    content: ""; flex: 0 0 32%; min-height: 136px; align-self: stretch;
-    border-radius: 100% 0 0 0 / 90% 0 0 0; border-left: 3px solid #d4ae69;
-    background: url('/campus.svg') bottom right / contain no-repeat, linear-gradient(#06463bef,#06463bef), url('/girih.svg') center / 72px;
+  .bqa-heading h1, .tahfidz-banner h1 { letter-spacing: -.02em; font-weight: 600; }
+  .bqa-heading p:last-child { font-size: .875rem; }
+  .tahfidz-banner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 34%;
+    align-items: center;
+    overflow: hidden;
+    padding: 0;
   }
+  .tahfidz-banner > div { padding: 24px 28px; min-width: 0; }
+  .workspace-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: .875rem;
+    font-weight: 600;
+    color: var(--focus);
+    margin-bottom: 8px;
+  }
+  .workspace-label::before {
+    content: "";
+    width: 8px;
+    height: 8px;
+    background: #bc8a36;
+    transform: rotate(45deg);
+  }
+  .tahfidz-banner::before {
+    content: "";
+    position: absolute;
+    inset: 12px 7% 0 auto;
+    width: 20%;
+    border-radius: 50% 50% 0 0 / 80% 80% 0 0;
+    background: color-mix(in srgb, var(--focus) 10%, transparent);
+    border: 1px solid color-mix(in srgb, var(--focus) 15%, transparent);
+  }
+  .tahfidz-banner::after {
+    content: "";
+    position: relative;
+    align-self: stretch;
+    background: url('/campus.svg') bottom right / contain no-repeat;
+  }
+  .period-controls { color: var(--muted-foreground); margin-bottom: 8px; }
+  .home-selector { display: none; }
+  .session-guide summary { font-weight: 600; min-height: 32px; }
+  .session-guide p { max-width: 68ch; margin-bottom: 12px; }
+  [data-slot=button], [data-slot=label] { font-weight: 600; }
+  [data-slot=button] { box-shadow: none; }
+  [data-slot=button] svg.lucide { stroke-width: 1.75; }
+  [data-slot=table] th { font-weight: 600; letter-spacing: normal; }
+  [data-slot=table] tr:focus-within { outline: 2px solid var(--focus); outline-offset: -2px; }
+  [data-slot=table] tr[aria-selected=true] { box-shadow: inset 3px 0 var(--focus); }
+  [data-slot=table] :is(td, th):first-child { padding-inline-start: 16px; }
+  [data-slot=table] :is(td, th):last-child { padding-inline-end: 16px; }
   .kpi-register { gap: 1px; padding: 1px; background: var(--border); border-radius: 16px; overflow: hidden; }
   .kpi-register > div { overflow-wrap: anywhere; }
   .kpi-register dt svg { color: var(--focus); }
   .kpi-register dd:first-of-type { font-size: clamp(1.45rem,2.2vw,1.875rem); }
   .week-picker { display: flex; }
-  .week-picker button { flex: 1; padding: 0; min-width: 0; min-height: 38px; font-size: .8125rem; font-weight: 650; border-radius: 8px; }
+  .week-picker button { flex: 1; padding: 0; min-width: 0; min-height: 38px; font-size: .8125rem; font-weight: 600; border-radius: 8px; }
   .week-picker button:hover { background: var(--hover); }
   .week-picker button[aria-pressed=true] { background: var(--primary); color: white; }
   .table-tools { display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: .8125rem; color: var(--muted-foreground); }
@@ -266,32 +320,47 @@ html[data-tahfidz-history-hidden] body {
   [data-slot=table] thead th { background: var(--wash); color: var(--foreground); font-size: .8125rem; padding-block: 12px; }
   [data-slot=table] tbody td { padding-block: 12px; }
   [data-slot=table] tbody tr:is(:hover,:focus-within),.table-tools button:enabled:hover { background: var(--hover); }
-  .login-layout { display: grid; width: min(100%,68rem); grid-template-columns: 1.1fr 1fr; margin-top: 44px; }
+  .login-layout { display: grid; width: min(100%,64rem); grid-template-columns: 1fr 1fr; margin-top: 40px; }
+  .login-brand .login-crest { width: 112px; height: 112px; margin-top: auto; }
+  .login-crest img { filter: none; }
+  .login-brand .font-arabic { letter-spacing: 0; font-size: 1.75rem; }
+  .login-brand p:last-child { color: #def1e9; }
+  .login-panel input { background: var(--background); }
+  .login-panel [data-slot=button] { min-height: 44px; }
   .login-brand {
     display: flex; flex-direction: column; justify-content: center; align-items: center;
-    text-align: center; padding: 32px; color: white; border-radius: 24px 0 0 24px;
+    text-align: center; padding: 40px 32px 0; color: white; border-radius: 24px 0 0 24px;
     background: linear-gradient(#064338eb,#064338eb),url('/girih.svg') center / 92px;
   }
-  .login-brand::after { content: ""; width: 100%; aspect-ratio: 440/160; background: url('/campus.svg') center bottom / contain no-repeat; margin-top: 32px; }
+  .login-brand::after { content: ""; width: 100%; aspect-ratio: 440/160; background: url('/campus.svg') center bottom / contain no-repeat; margin-top: auto; }
   .login-panel { padding: 40px; border: 1px solid var(--border); border-radius: 0 24px 24px 0; }
-  .login-panel :is(input,button[type=submit]) { min-height: 46px; font-size: 1rem; }
+  .login-panel :is(input,button[type=submit]) { min-height: 48px; font-size: 1rem; }
   @media (max-width: 1279px) { .kpi-register > div:last-child { grid-column: 1/-1; } }
   @media (max-width: 1023px) {
     .quick-nav { position: fixed; inset: auto 0 0; z-index: 25; display: flex; padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); background: var(--card); border-top: 1px solid var(--border); }
-    .quick-nav > * { flex: 1; display: grid; place-items: center; align-content: center; gap: 4px; color: var(--muted-foreground); min-height: 56px; font-size: .75rem; font-weight: 650; border-radius: 10px; }
+    .quick-nav > * { flex: 1; display: grid; place-items: center; align-content: center; gap: 4px; color: var(--muted-foreground); min-height: 56px; font-size: .75rem; font-weight: 600; border-radius: 10px; }
     .quick-nav [aria-current] { background: var(--wash); color: var(--focus); }
     .tahfidz-shell { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
     html { scroll-padding-bottom: 90px; }
   }
   @media (max-width: 899px) {
-    .login-layout { max-width: 28rem; grid-template-columns: minmax(0,1fr); }
-    .login-brand { border-radius: 20px 20px 0 0; padding: 20px; }
+    .login-screen { background: linear-gradient(#063c34ee,#063c34ee),url('/girih.svg') center / 92px, #083c34; }
+    .login-screen footer { color: #def1e9; font-size: .8125rem; }
+    .login-screen > div:first-child button { background: var(--card); min-width: 44px; min-height: 44px; }
+    .login-layout { max-width: 28rem; grid-template-columns: minmax(0,1fr); margin-top: 8px; gap: 16px; }
+    .login-brand { background: transparent; padding: 0; }
+    .login-brand h1 { margin: 0; font-size: 1.5rem; }
+    .login-brand p:last-child { margin-top: 4px; font-size: .9375rem; }
+    .login-brand .login-crest { width: 64px; height: 64px; }
+    .login-brand .font-arabic { margin: 4px 0; font-size: 1.25rem; }
     .login-brand::after { display: none; }
-    .login-panel { padding: 20px; border-radius: 0 0 20px 20px; }
+    .login-panel { padding: 24px 20px 12px; border-radius: 20px; }
   }
   @media (max-width: 767px) {
-    .tahfidz-banner { flex-direction: column-reverse; align-items: stretch; gap: 0; }
-    .tahfidz-banner::after { min-height: 52px; border-radius: 0; border: none; }
+    .tahfidz-banner { display: block; }
+    .tahfidz-banner::before { display: none; }
+    .tahfidz-banner::after { position: absolute; inset: 0 0 auto auto; width: 104px; height: 40px; }
+    .workspace-label { margin-right: 96px; margin-bottom: 12px; }
     .tahfidz-banner > div,.bqa-heading { padding: 16px; }
     .tahfidz-shell > div > header { gap: 6px; padding-inline: 8px; }
     .tahfidz-shell > div > header > div { min-width: 0; }
@@ -320,22 +389,40 @@ html[data-tahfidz-history-hidden] body {
 
 @media screen {
   .home-switch { display:flex; flex-wrap:wrap; gap:4px; border-bottom:1px solid var(--border); }
-  .home-switch button { min-height:42px; padding:8px 14px; font-size:.9rem; font-weight:650; color:var(--muted-foreground); border-bottom:3px solid transparent; }
+  .home-switch button { min-height:42px; padding:8px 14px; font-size:.9rem; font-weight:600; color:var(--muted-foreground); border-bottom:3px solid transparent; }
   .home-switch button:hover { background:var(--wash); }
   .home-switch button[aria-pressed=true] { color:var(--focus); border-color:currentColor; }
-  .weekly-plot figcaption { display:flex; align-items:center; flex-wrap:wrap; gap:8px 20px; font-size:.875rem; font-weight:600; }
+  .weekly-plot figcaption { padding: 12px 16px; border-radius: 12px; margin-bottom: 12px; background: var(--wash); display:flex; align-items:center; flex-wrap:wrap; gap:8px 20px; font-size:.875rem; font-weight:600; }
   .weekly-plot strong { font:600 1.45rem var(--font-display); margin-right:6px; }
   .week-range { margin-right:auto; color:var(--muted-foreground); }
-  .weekly-plot svg { touch-action:pan-y; cursor:crosshair; }
+  .weekly-plot svg { overflow: visible; touch-action:pan-y; cursor:crosshair; }
   .weekly-plot figcaption span:not(.week-range)::before { content:""; display:inline-block; width:9px; height:9px; margin-right:8px; background:currentColor; border-radius:50%; }
   .weekly-plot figcaption span:last-child::before { border-radius:1px; transform:rotate(45deg); }
   [data-chart-style="evaluation-status-tracks"] li > div[aria-hidden] { height:10px; border-radius:4px; background:var(--wash); }
   [data-chart-style="predikat-count-bars"] li > div { border-radius:4px; background:var(--wash); height:18px; }
   [data-chart-style="labeled-composition-donut"] li { padding-block:8px; border-top:1px solid var(--border); }
   @media(max-width:639px) {
-    .home-switch button { flex:auto; padding:6px 8px; font-size:.8125rem; }
+    .home-switch { display: none; }
+    .home-selector {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: .875rem;
+      font-weight: 600;
+    }
+    .home-selector select {
+      min-width: 0;
+      min-height: 44px;
+      padding-inline: 12px;
+      color: var(--foreground);
+      background: var(--card);
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .period-controls button, .week-picker button, [data-slot=dialog-content] [data-slot=button] { min-height: 44px; }
     .week-range { flex-basis:100%; }
-    .weekly-plot figcaption { gap:4px 12px; }
+    .weekly-plot figcaption { gap:4px 12px; padding: 12px; }
     .week-picker button { font-size:.75rem; }
     .kpi-register > div { padding:10px 12px; }
     .kpi-register dd:not(:first-of-type), .kpi-register svg { display:none; }
@@ -352,7 +439,7 @@ html[data-tahfidz-history-hidden] body {
     from { opacity: 0; translate: 0 6px; }
     to { opacity: 1; translate: 0 0; }
   }
-  details[open] > :not(summary), [role="tabpanel"]:not([hidden]) {
+  .tahfidz-banner::after, .login-brand::after, details[open] > :not(summary), [role="tabpanel"]:not([hidden]) {
     animation: panel-enter 240ms ease-out;
   }
 }

@@ -280,14 +280,13 @@ function RiwayatPanel() {
 }
 
 export function DataSantriClient() {
-  const { user } = useAuth();
   const queryClient = useQueryClient();
 
   return (
     <>
       <PageHeader
         title="Data Santri"
-        subtitle={`Assalamu'alaikum, ${user?.nama ?? ""} · Master santri & riwayat evaluasi hafalan`}
+        subtitle="Daftar santri dan riwayat evaluasi hafalan"
       />
       <Tabs
         defaultValue="master"

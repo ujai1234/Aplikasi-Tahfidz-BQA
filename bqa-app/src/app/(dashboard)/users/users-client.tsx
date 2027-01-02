@@ -57,7 +57,7 @@ export function UsersClient() {
     <>
       <PageHeader
         title="Manajemen User"
-        subtitle="Kelola akun, role & penugasan halqah"
+        subtitle="Kelola akun, peran, dan penugasan halqah"
       />
 
       <Banner tone="info" icon={Users}>

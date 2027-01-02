@@ -74,11 +74,11 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
                       className={cn(
                         "flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[13.5px] font-semibold transition-all duration-200",
                         active
-                          ? "bg-emerald-600 text-white shadow-md font-bold"
+                          ? "font-semibold"
                           : "text-slate-200 hover:bg-white/10 hover:text-white"
                       )}
                     >
-                      <item.icon className="size-[18px] shrink-0" strokeWidth={active ? 2.2 : 1.9} />
+                      <item.icon className="size-[18px] shrink-0" strokeWidth={1.75} />
                       <span>{item.label}</span>
                       {item.badge ? (
                         <span className="ml-auto rounded-full bg-amber-400 px-2 py-0.5 text-[10.5px] font-extrabold text-slate-900">

@@ -68,7 +68,7 @@ export function TrenPekananChart({ weeks = [] }: { weeks?: DashboardTrendWeek[] 
       : !hasActivity ? <p className="text-sm text-muted-foreground">Belum ada catatan Evaluasi atau Tasmi’ dalam empat pekan ini.</p>
       : <>
         <figure ref={plot} className="weekly-plot">
-          <figcaption aria-live="polite">
+          <figcaption aria-live="polite" aria-atomic="true">
             <span className="week-range">{current && weekLabel(current)}{current?.partial && " · Berjalan"}</span>
             {series.map(s => <span key={s.key} className={s.tone}>
               <strong>{count.format(current?.[s.key] ?? 0)}</strong>{s.key === "evaluated" ? "Dievaluasi" : "Tasmi’"}
@@ -77,12 +77,12 @@ export function TrenPekananChart({ weeks = [] }: { weeks?: DashboardTrendWeek[] 
           <svg aria-hidden="true" data-chart-style="weekly-area-line" viewBox={`0 0 ${width} 192`} className="block w-full">
             <defs>
               {series.map(s => <linearGradient key={s.key} id={`${gradient}-${s.key}`} x2="0%" y2="100%">
-                <stop stopColor={s.color} stopOpacity=".18" />
+                <stop stopColor={s.color} stopOpacity=".12" />
                 <stop offset="100%" stopColor={s.color} stopOpacity=".01" />
               </linearGradient>)}
             </defs>
             {model.ticks.map(tick => <g key={tick}>
-              <line x1={left} x2={width} y1={y(tick)} y2={y(tick)} stroke="var(--border)" strokeDasharray={tick ? "3 4" : undefined} />
+              <line x1={left} x2={width} y1={y(tick)} y2={y(tick)} stroke="var(--border)" strokeDasharray={tick ? "4 5" : undefined} />
               <text x={left - 8} y={y(tick)+4} textAnchor="end" fill="var(--muted-foreground)" fontSize="12">{count.format(tick)}</text>
             </g>)}
             {current && <line x1={x(weeks.indexOf(current))} x2={x(weeks.indexOf(current))} y1="10" y2={baseline} stroke="var(--muted-foreground)" opacity=".45" strokeDasharray="3 3" />}
@@ -90,7 +90,7 @@ export function TrenPekananChart({ weeks = [] }: { weeks?: DashboardTrendWeek[] 
               {series.map(s => <g key={s.key} className={s.tone}>
                 {runs.map(run => <g key={run[0]}>
                   <path d={`${curve(run,s.key)} V ${baseline} H ${x(run[0])} Z`} fill={`url(#${gradient}-${s.key})`} />
-                  <path d={curve(run,s.key)} stroke="currentColor" fill="none" strokeWidth="3" strokeLinecap="round"
+                  <path d={curve(run,s.key)} stroke="currentColor" fill="none" strokeWidth="2.5" strokeLinecap="round"
                     vectorEffect="non-scaling-stroke" strokeDasharray={s.solid ? undefined : "6 4"} />
                 </g>)}
                 {weeks.map((week,i) => <g key={week.start} transform={`translate(${x(i)},${y(week[s.key])})`}
@@ -110,10 +110,10 @@ export function TrenPekananChart({ weeks = [] }: { weeks?: DashboardTrendWeek[] 
             {weeks.map(w => <button type="button" key={w.start} aria-pressed={current === w}
               onClick={() => select(w.start)}>{dayLabel(w.start)}</button>)}
           </div>
-          {partial && <p className="mt-2 text-xs text-muted-foreground">Pekan berjalan s.d. {dayLabel(partial.cutoff)} · belum lengkap</p>}
+          {partial && <p className="mt-2 text-xs text-muted-foreground">Data hingga {dayLabel(partial.cutoff)}. Titik terpisah menandai pekan berjalan.</p>}
         </figure>
         <details className="text-xs">
-          <summary className="cursor-pointer font-semibold text-sky-800 underline underline-offset-4 dark:text-sky-200">Lihat angka per pekan</summary>
+          <summary className="cursor-pointer font-semibold text-[var(--focus)] underline underline-offset-4">Lihat angka per pekan</summary>
           {model.lastComplete && model.changes && <p className="mt-2 text-muted-foreground">
             Pekan lengkap terakhir ({weekLabel(model.lastComplete)}) vs sebelumnya: Evaluasi {signed.format(model.changes.evaluated)} · Tasmi’ {signed.format(model.changes.tested)}.
           </p>}

@@ -141,16 +141,15 @@ export function TasmiForm() {
           >
             {isLocked ? (
               <span>
-                <b>Sesi Ujian Dikunci: </b>
+                <b>Sesi terkunci. </b>
                 {currentLockStatus?.reason ??
                   "Input Ujian Tasmi' hanya diizinkan pada hari Jumat."}
               </span>
             ) : (
               <span>
-                <b>Akses Diizinkan: </b>
                 {user?.role === "Admin"
-                  ? "Anda dapat menginput Ujian Tasmi' dengan hak akses Admin (Admin Bypass)."
-                  : "Ujian Tasmi' Per 3 & 6 Bulan dibuka untuk umum oleh Admin melalui Pengaturan."}
+                  ? "Sebagai admin, Anda dapat memasukkan nilai di luar jadwal."
+                  : "Admin telah membuka ujian Tasmi’ tiga dan enam bulanan."}
               </span>
             )}
           </Banner>

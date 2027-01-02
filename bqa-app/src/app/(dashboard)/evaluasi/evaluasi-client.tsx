@@ -61,24 +61,28 @@ export function EvaluasiClient() {
     <>
       <PageHeader
         title="Evaluasi Harian"
-        subtitle={`Assalamu'alaikum, ${user?.nama ?? ""} · Input evaluasi hafalan santri halqah Anda`}
+        subtitle={isKepsek ? "Pantau hasil hafalan santri" : "Catat hafalan dan murojaah santri"}
       />
 
       <Banner tone="info" icon={Clock}>
-        <b>Jadwal evaluasi harian.</b> Senin–Rabu: Subuh dan Maghrib. Kamis: Subuh saja.
-        Jumat khusus setoran; Sabtu dan Ahad khusus murojaah.{" "}
+        <details className="session-guide">
+          <summary>Jadwal evaluasi</summary>
+          <p>Senin–Rabu setelah Subuh dan Maghrib. Kamis hanya Subuh. Jumat khusus setoran. Sabtu dan Ahad khusus murojaah.</p>
+        </details>
+        <div className="flex flex-wrap gap-2">
         {scheduleError ? "Status sesi gagal dimuat." : !schedule ? "Memuat status sesi…" : slots.map((slot) => {
           const window = schedule.sessions[slot];
           return (
-            <Badge key={slot} variant={window.open ? "success" : "neutral"} className="mx-1">
+            <Badge key={slot} variant={window.open ? "success" : "neutral"}>
               {window.open && <LiveDot />}
               {slot}: {window.scheduled
                 ? `${window.open ? "Dibuka" : "Ditutup"} · ${window.mulai}–${window.selesai} WIB`
-                : "Tidak dijadwalkan hari ini"}
+                : "Tanpa jadwal"}
             </Badge>
           );
         })}
-        {isAdmin && <Badge variant="gold" className="mx-1">Admin: koreksi di luar jadwal</Badge>}
+        {isAdmin && <Badge variant="gold">Admin dapat mengoreksi di luar jadwal</Badge>}
+        </div>
       </Banner>
 
       {!isKepsek ? (

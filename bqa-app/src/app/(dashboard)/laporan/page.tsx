@@ -65,7 +65,7 @@ export default function LaporanPage() {
     <>
       <PageHeader
         title="Laporan & Cetak"
-        subtitle="Rekap & cetak laporan pesantren"
+        subtitle="Pilih periode dan cetak laporan pesantren"
       />
 
       <Banner tone="info" icon={ChartPie}>

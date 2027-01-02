@@ -8,7 +8,7 @@ export default function PengaturanPage() {
     <>
       <PageHeader
         title="Pengaturan Sistem"
-        subtitle="Konfigurasi GPS, waktu presensi, waktu evaluasi & kunci Ujian Tasmi'"
+        subtitle="Atur lokasi GPS, waktu presensi, jadwal evaluasi, dan akses ujian Tasmi’"
       />
 
       <div className="grid items-start gap-5 lg:grid-cols-2">

@@ -11,6 +11,7 @@ import { AuthProvider } from "@/components/providers/auth-provider";
 import { QueryProvider } from "@/components/providers/query-provider";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import "./globals.css";
+import "./pwa.css";
 
 export const metadata: Metadata = {
   manifest: "/manifest.webmanifest",
@@ -32,7 +33,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       suppressHydrationWarning
       className="antialiased"
     >
-      <head><link rel="stylesheet" href="/pwa.css" /></head>
       <body className="min-h-screen" suppressHydrationWarning>
         <Script src="/pwa.js" strategy="beforeInteractive" />
         <ThemeProvider

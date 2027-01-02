@@ -68,14 +68,14 @@ function MiniStat({
   value: string;
 }) {
   return (
-    <Card size="sm" className="animate-fade-up transition-all hover:-translate-y-0.5 hover:shadow-card">
+    <Card size="sm" className="animate-fade-up">
       <CardContent className="flex items-center gap-3.5">
-        <span className={`grid size-10 shrink-0 place-items-center rounded-xl ${tone}`}>
+        <span className={`hidden size-10 shrink-0 place-items-center rounded-xl sm:grid ${tone}`}>
           <Icon className="size-[18px]" strokeWidth={1.9} />
         </span>
         <div className="min-w-0">
-          <p className="font-display text-lg leading-tight font-extrabold text-ink">{value}</p>
-          <p className="truncate text-[11.5px] font-bold text-muted-foreground">{label}</p>
+          <p className="font-display text-xl tabular-nums leading-tight font-semibold text-ink">{value}</p>
+          <p className="text-xs font-semibold text-muted-foreground">{label}</p>
         </div>
       </CardContent>
     </Card>
@@ -114,14 +114,14 @@ export function TasmiClient() {
     <>
       <PageHeader
         title="Ujian Tasmi'"
-        subtitle={`Assalamu'alaikum, ${user?.nama ?? ""} · Input nilai & rekapitulasi ujian hafalan`}
+        subtitle={user?.halqah ? `Ujian hafalan · Halqah ${user.halqah}` : "Nilai dan rekap ujian hafalan"}
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-2 sm:gap-4 xl:grid-cols-4">
         <MiniStat
           icon={Award}
           tone="bg-primary-soft text-primary"
-          label="Total Ujian"
+          label="Total ujian"
           value={String(data?.total ?? 0)}
         />
         <MiniStat
@@ -133,7 +133,7 @@ export function TasmiClient() {
         <MiniStat
           icon={TrendingUp}
           tone="bg-info-soft text-info"
-          label="Rata-rata Nilai"
+          label="Nilai rata-rata"
           value={String(data?.rataRata ?? 0)}
         />
         <MiniStat
