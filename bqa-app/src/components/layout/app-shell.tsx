@@ -36,7 +36,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         </SheetContent>
       </Sheet>
 
-      <div className="flex min-h-screen flex-col lg:pl-[268px]">
+      <div className="flex min-h-dvh flex-col lg:pl-[268px]">
         <Topbar onMenu={() => setOpen(true)} />
         <main
           id="content" tabIndex={-1} key={pathname}
@@ -48,8 +48,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <span lang="ar" dir="rtl" className="font-arabic text-sm text-primary/70">
             طَلَبُ الْعِلْمِ فَرِيضَةٌ عَلَى كُلِّ مُسْلِمٍ
           </span>
-          <span className="mx-2 text-line">•</span>
-          © 2026 Pondok Pesantren Baitul Qur&apos;an Al-Ikhwan · v1.0
+          <span className="mx-2 hidden text-line sm:inline">•</span>
+          <span>© {new Date().getFullYear()} Baitul Qur&apos;an Al-Ikhwan</span>
         </footer>
         <nav className="quick-nav lg:hidden print:hidden" aria-label="Akses cepat">
           {quick.map(({ href, label, icon: Icon }) => (

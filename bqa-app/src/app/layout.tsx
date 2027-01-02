@@ -24,7 +24,7 @@ export const metadata: Metadata = {
     "Aplikasi Tahfidz Pondok Pesantren Baitul Qur'an Al-Ikhwan: manajemen hafalan santri dan absensi ustadz berbasis GPS.",
 };
 
-export const viewport = { themeColor: "#075869" };
+export const viewport = { themeColor: "#10574a" };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

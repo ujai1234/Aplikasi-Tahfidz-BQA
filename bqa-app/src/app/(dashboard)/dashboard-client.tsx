@@ -77,6 +77,19 @@ function DashboardPagination({ data, onPage, busy }: {
   );
 }
 
+const periodDate = new Intl.DateTimeFormat("id-ID", {
+  day: "numeric", month: "short", year: "numeric", timeZone: "UTC",
+});
+
+function periodLabel(label?: string) {
+  if (!label) return "Periode aktif";
+  const week = /^Pekan (\d{4}-\d{2}-\d{2}) s\.d\. (\d{4}-\d{2}-\d{2}) \(WIB\)$/.exec(label);
+  if (!week) return label;
+  const dates = week.slice(1).map(day => new Date(day + "T00:00:00Z"));
+  if (dates.some(date => !Number.isFinite(date.getTime()))) return label;
+  return periodDate.formatRange(dates[0], dates[1]) + " WIB";
+}
+
 const NAMA_BULAN_LIST = [
   { value: 1, label: "Januari" },
   { value: 2, label: "Februari" },
@@ -116,7 +129,7 @@ function PresensiRowsTable({
 }) {
   if (rows.length === 0) {
     return (
-      <div className="py-10 text-center text-sm font-medium text-muted-foreground">
+      <div className="px-4 py-8 text-center text-sm text-muted-foreground">
         {emptyMessage}
       </div>
     );
@@ -358,7 +371,7 @@ return (
       </div>
     </header>
       <div className="period-controls flex flex-wrap items-center gap-2 text-sm">
-        <span className="min-w-0 flex-1 font-semibold">{data.filterInfo?.label ?? "Periode aktif"}</span>
+        <span className="min-w-0 flex-1 font-semibold">{periodLabel(data.filterInfo?.label)}</span>
         <Button type="button" variant="outline" size="sm" aria-expanded={filtersOpen} aria-controls="tahfidz-dashboard-filters" onClick={() => setFiltersOpen(value => !value)}>
           <Filter aria-hidden="true" className="size-4" />{filtersOpen ? "Tutup filter" : "Ubah filter"}
         </Button>
@@ -595,7 +608,7 @@ return (
               <span className="font-semibold text-ink">
                 Periode Aktif:
               </span>
-              <span>{data.filterInfo?.label}</span>
+              <span>{periodLabel(data.filterInfo?.label)}</span>
               {isFetching && (
                 <span className="text-[11px] font-bold text-emerald-600 animate-pulse">
                   (Memperbarui…)
@@ -619,7 +632,7 @@ return (
               <div className="flex items-center gap-2">
                 <AlertTriangle className="size-4 text-amber-600 shrink-0" />
                 <p>
-                  Belum ada evaluasi santri yang tercatat untuk <strong>{data.filterInfo?.label}</strong>.
+                  Belum ada evaluasi santri yang tercatat untuk <strong>{periodLabel(data.filterInfo?.label)}</strong>.
                   Data presensi dan Tasmi&apos; tetap ditampilkan jika ada.
                 </p>
               </div>
@@ -699,7 +712,7 @@ return (
         <section className="grid gap-4 xl:grid-cols-[minmax(0,1.75fr)_minmax(0,1fr)]">
         <TrenPekananChart weeks={data.weeklyTrend} />
         <Card className="h-full min-w-0 rounded-2xl shadow-sm">
-          <CardHeader className="border-b border-line pb-4"><CardTitle>Prioritas Tindak Lanjut</CardTitle><CardDescription>{scope} · {data.filterInfo?.label ?? "Periode terpilih"}</CardDescription></CardHeader>
+          <CardHeader className="border-b border-line pb-4"><CardTitle>Prioritas Tindak Lanjut</CardTitle><CardDescription>{scope} · {periodLabel(data.filterInfo?.label)}</CardDescription></CardHeader>
           <CardContent>
             <ul className="space-y-2.5">
               {[
@@ -879,16 +892,16 @@ return (
             onValueChange={setSelectedPresensiTab}
             className="gap-0"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-white px-4.5 py-2.5">
+            <div className="summary-tabs">
               <TabsList>
                 <TabsTrigger value="hari-ini">
-                  {focusedDayLabel} ({presensiHariIni.length})
+                  <span>{focusedDayLabel}</span><span className="tab-count">{presensiHariIni.length}</span>
                 </TabsTrigger>
                 <TabsTrigger value="terbaru">
-                  Riwayat Periode ({pagination?.presensi.total ?? presensiTerbaru.length})
+                  <span>Riwayat</span><span className="tab-count">{pagination?.presensi.total ?? presensiTerbaru.length}</span>
                 </TabsTrigger>
                 <TabsTrigger value="rekap">
-                  Rekap {bulanIniLabel} ({rekapPresensiBulanIni.length})
+                  <span>Rekap {bulanIniLabel}</span><span className="tab-count">{rekapPresensiBulanIni.length}</span>
                 </TabsTrigger>
               </TabsList>
             </div>
@@ -912,7 +925,7 @@ return (
 
             <TabsContent value="rekap" className="mt-0">
               {rekapPresensiBulanIni.length === 0 ? (
-                <div className="py-10 text-center text-sm font-medium text-muted-foreground">
+                <div className="px-4 py-8 text-center text-sm text-muted-foreground">
                   Belum ada data rekap presensi untuk {bulanIniLabel}.
                 </div>
               ) : (
@@ -975,15 +988,12 @@ return (
       </>}
       {view === "Aktivitas" && <>
       {/* Data Input Ustadz: Evaluasi, Tasmi', dan Aktivitas Halqah */}
-      <Card className="border-line bg-card shadow-2xs">
-        <CardHeader className="border-b border-line pb-4">
+      <Card className="gap-0 border-line bg-card pb-0">
+        <CardHeader className="activity-header">
           <div className="flex items-center gap-2">
             <BookOpen className="size-4.5 text-emerald-700 shrink-0" />
             <div>
-              <CardTitle>Data Input Ustadz (Evaluasi &amp; Ujian Tasmi&apos;)</CardTitle>
-              <CardDescription>
-                Terhubung langsung dengan evaluasi harian dan penilaian tasmi&apos; yang diinput ustadz
-              </CardDescription>
+              <CardTitle>Aktivitas hafalan</CardTitle>
             </div>
           </div>
           <CardAction>
@@ -999,24 +1009,24 @@ return (
             onValueChange={setSelectedInputTab}
             className="gap-0"
           >
-            <div className="border-b border-line px-6 py-3">
+            <div className="summary-tabs">
               <TabsList>
                 <TabsTrigger value="evaluasi">
-                  Evaluasi ({pagination?.evaluasi.total ?? evaluasiTerbaru.length})
+                  <span>Evaluasi</span><span className="tab-count">{pagination?.evaluasi.total ?? evaluasiTerbaru.length}</span>
                 </TabsTrigger>
                 <TabsTrigger value="tasmi">
-                  Ujian Tasmi&apos; ({pagination?.tasmi.total ?? tasmiTerbaru.length})
+                  <span>Tasmi’</span><span className="tab-count">{pagination?.tasmi.total ?? tasmiTerbaru.length}</span>
                 </TabsTrigger>
                 <TabsTrigger value="ustadz">
-                  {isSupervisor ? "Aktivitas Halqah & Ustadz" : "Ringkasan Halqah"} ({rekapUstadz.length})
+                  <span>Halqah</span><span className="tab-count">{rekapUstadz.length}</span>
                 </TabsTrigger>
               </TabsList>
             </div>
 
             <TabsContent value="evaluasi" className="mt-0">
               {evaluasiTerbaru.length === 0 ? (
-                <div className="py-10 text-center text-sm font-medium text-muted-foreground">
-                  Belum ada data evaluasi hafalan yang diinput ustadz.
+                <div className="px-4 py-8 text-center text-sm text-muted-foreground">
+                  Belum ada evaluasi pada periode ini.
                 </div>
               ) : (
                 <Table>
@@ -1078,8 +1088,8 @@ return (
 
             <TabsContent value="tasmi" className="mt-0">
               {tasmiTerbaru.length === 0 ? (
-                <div className="py-10 text-center text-sm font-medium text-muted-foreground">
-                  Belum ada data ujian tasmi&apos; yang diinput ustadz.
+                <div className="px-4 py-8 text-center text-sm text-muted-foreground">
+                  Belum ada ujian Tasmi’ pada periode ini.
                 </div>
               ) : (
                 <Table>
@@ -1145,8 +1155,8 @@ return (
 
             <TabsContent value="ustadz" className="mt-0">
               {rekapUstadz.length === 0 ? (
-                <div className="py-10 text-center text-sm font-medium text-muted-foreground">
-                  Belum ada data aktivitas ustadz / halqah.
+                <div className="px-4 py-8 text-center text-sm text-muted-foreground">
+                  Belum ada aktivitas halqah pada periode ini.
                 </div>
               ) : (
                 <Table>
